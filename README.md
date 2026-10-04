@@ -28,5 +28,16 @@ From within the `server` directory, run:
 - `sbt run` to run the server application (stop with Ctrl+C)
 - `sbt stopDevDb` to stop the development database
 - `sbt stopAdminer` to stop the database administration interface
-- `./deploy.sh` to deploy the stack to a Docker swarm
-- `sbt updateServer` to update the image of the server on Docker swarm
+- `sbt Docker/publishLocal` to build the server's Docker image locally
+
+## Deployment
+
+Every push to `main` deploys the server to the homelab:
+`.github/workflows/deploy.yml` builds the image with `sbt Docker/publishLocal`
+and hands it to the shared workflow in
+[homelab-ci](https://github.com/markusa380/homelab-ci), which pushes it to the
+homelab's registry and rolls it out.
+
+The production configuration (environment, PostgreSQL, the database password
+and the route for `kessleract.click` with its rate limit) is in the private
+homelab-apps repository, `modules/apps/kessleract.nix`.

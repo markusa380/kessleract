@@ -18,8 +18,6 @@ lazy val startAdminer =
   taskKey[Unit]("Starts Adminer for local development database")
 lazy val stopAdminer =
   taskKey[Unit]("Stops Adminer for local development database")
-lazy val updateServer =
-  taskKey[Unit]("Deploys the server to the production environment")
 
 Global / onChangedBuildSource := ReloadOnSourceChanges
 
@@ -122,13 +120,6 @@ lazy val root = (project in file("."))
       checkDevDockerContext()
       "docker stop kessleract-adminer".!!
       println("Stopped Adminer container")
-    },
-    updateServer := {
-      import sys.process._
-      val _ = (Docker / publishLocal).value
-      val serviceId =
-        "docker stack services kessleract --filter name=kessleract_server --quiet".!!.trim
-      s"docker service update --force $serviceId".!!
     }
   )
 
