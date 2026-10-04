@@ -1,0 +1,24 @@
+# Builds and deploys on every push to main. The steps are in
+# markusa380/homelab-ci; this file only says what to build.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    uses: markusa380/homelab-ci/.github/workflows/deploy-image.yml@main
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      image: kessleract-server
+      nix: true
+      # sbt-native-packager builds the image under its own name.
+      build-command: |
+        nix develop --command sh -c 'cd server && sbt -batch Docker/publishLocal'
+        docker tag kessleract-server:0.0.1-SNAPSHOT "$IMAGE_REF"
+    secrets:
+      homelab-apps-deploy-key: ${{ secrets.HOMELAB_APPS_DEPLOY_KEY }}
