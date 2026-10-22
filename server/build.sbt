@@ -1,3 +1,5 @@
+import com.typesafe.sbt.packager.docker.Cmd
+
 val Http4sVersion              = "0.23.30"
 val MunitVersion               = "1.1.0"
 val LogbackVersion             = "1.5.16"
@@ -31,7 +33,21 @@ lazy val root = (project in file("."))
     semanticdbEnabled  := true,
     semanticdbVersion  := scalafixSemanticdb.revision,
     dockerExposedPorts := Seq(8080),
-    dockerBaseImage    := "eclipse-temurin:21",
+    // Debian's JRE takes its cacerts from the system's ca-certificates, so
+    // CA distrusts arrive with Debian's security updates instead of waiting
+    // for a JDK vendor.
+    dockerBaseImage := "debian:trixie-slim",
+    dockerCommands := dockerCommands.value.flatMap {
+      case cmd @ Cmd("FROM", args @ _*) if args.contains("mainstage") =>
+        Seq(
+          cmd,
+          Cmd(
+            "RUN",
+            "apt-get update && apt-get install -y --no-install-recommends openjdk-21-jre-headless && rm -rf /var/lib/apt/lists/*"
+          )
+        )
+      case other => Seq(other)
+    },
     libraryDependencies ++= Seq(
       "org.scalameta"          %% "munit"                           % MunitVersion               % Test,
       "org.typelevel"          %% "munit-cats-effect"               % MunitCatsEffectVersion     % Test,
