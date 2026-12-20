@@ -15,6 +15,7 @@
             pkgs.openjdk
             pkgs.protobuf_30
             pkgs.dotnet-sdk
+            pkgs.ilspycmd
           ];
         };
       }
