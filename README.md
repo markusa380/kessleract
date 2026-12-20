@@ -1,4 +1,5 @@
-## Protobuf
+- [SpaceDock](https://spacedock.info/mod/4016/Kessleract)
+- [KSP Forum thread](https://forum.kerbalspaceprogram.com/topic/229073-1125-kessleract-discover-abandoned-vessels/)
 
 ## Setup
 
