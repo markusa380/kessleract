@@ -145,7 +145,7 @@ namespace Kessleract {
             var protoVessel = FlightGlobals.ActiveVessel.BackupVessel();
             var vesselSpec = ToProtobuf.To(protoVessel);
             var requestBody = new Pb.VesselInfoRequest {
-                Body = FlightGlobals.ActiveVessel.mainBody.flightGlobalsIndex,
+                BodySpec = ToProtobuf.To(FlightGlobals.ActiveVessel.mainBody),
                 Vessel = vesselSpec
             };
             StartCoroutine(

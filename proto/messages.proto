@@ -40,3 +40,11 @@ message Quaternion {
   float z = 3;
   float w = 4;
 }
+
+message BodySpec {
+  string name = 1;
+  double radius = 2;
+  double gravParameter = 3;
+  double minOrbitalDistance = 4;
+  double sphereOfInfluence = 5;
+}

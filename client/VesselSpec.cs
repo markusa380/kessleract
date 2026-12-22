@@ -176,6 +176,16 @@ namespace Kessleract {
 
     public class ToProtobuf {
 
+        public static Pb.BodySpec To(CelestialBody body) {
+            return new Pb.BodySpec {
+                Name = body.bodyName,
+                Radius = body.Radius,
+                GravParameter = body.gravParameter,
+                MinOrbitalDistance = body.minOrbitalDistance,
+                SphereOfInfluence = body.sphereOfInfluence,
+            };
+        }
+
         public static Pb.Quaternion To(
             Quaternion quat
         ) {

@@ -78,7 +78,20 @@ def validateOrbit(orbit: pb.OrbitSpec): Either[String, Unit] = for {
   _ <- Either.cond(orbit.meanAnomalyAtEpoch >= 0 && orbit.meanAnomalyAtEpoch < 360, (), "Orbit mean anomaly at epoch must be in [0, 360)")
 } yield ()
 
-def validateBody(body: Int): Either[String, Unit] =
+val maxBodyNameLength = 64
+
+def validateLegacyBody(body: Int): Either[String, Unit] =
   val validBodies = Set.range(0, 17)
   if validBodies.contains(body) then Right(())
   else Left(s"Invalid body ID: $body")
+
+def validateBodySpec(body: pb.BodySpec): Either[String, Unit] =
+  val name = BodyFingerprint.normalizeName(body.name)
+  for {
+    _ <- Either.cond(name.nonEmpty, (), s"Body name is empty after normalization: ${body.name}")
+    _ <- Either.cond(name.length <= maxBodyNameLength, (), s"Body name exceeds maximum length of $maxBodyNameLength characters")
+    _ <- Either.cond(body.radius.isFinite && body.radius > 0, (), s"Body radius must be positive: ${body.radius}")
+    _ <- Either.cond(body.gravParameter.isFinite && body.gravParameter > 0, (), s"Body gravitational parameter must be positive: ${body.gravParameter}")
+    _ <- Either.cond(body.minOrbitalDistance.isFinite && body.minOrbitalDistance > 0, (), s"Body minimum orbital distance must be positive: ${body.minOrbitalDistance}")
+    _ <- Either.cond(body.sphereOfInfluence > 0, (), s"Body sphere of influence must be positive: ${body.sphereOfInfluence}")
+  } yield ()

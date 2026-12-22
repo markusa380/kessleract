@@ -5,6 +5,7 @@ import cats.effect.IO
 import cats.effect.std.Random
 import cats.syntax.all._
 import io.github.markusa380.kessleractserver.model._
+import kessleract.pb.messages.BodySpec
 import kessleract.pb.service._
 import org.http4s._
 import org.http4s.circe.CirceEntityDecoder._
@@ -13,7 +14,14 @@ import org.http4s.dsl.io._
 import org.typelevel.ci.CIStringSyntax
 import scalapb_circe.codec._
 
-case class Vessels(vesselRepo: VesselRepository):
+case class Vessels(vesselRepo: VesselRepository, bodyRepo: BodyRepository):
+
+  def lookupBody(spec: Option[BodySpec], legacyIndex: Int): IO[Option[Int]] =
+    BodyRef.parse(spec, legacyIndex) match
+      case Left(_)                   => IO.pure(None)
+      case Right(BodyRef.Legacy(id)) => IO.pure(Some(id))
+      case Right(BodyRef.Spec(fp))   => bodyRepo.find(fp)
+
   def vesselInfo(
       request: VesselInfoRequest
   ): EitherT[IO, ValidationError, VesselInfoResponse] = for {
@@ -21,11 +29,12 @@ case class Vessels(vesselRepo: VesselRepository):
       request.vessel,
       ValidationError("Missing vessel spec")
     )
-    isValid = validateVesselSpec(vessel).isRight
+    isValid = validateVesselSpec(vessel).isRight && BodyRef.parse(request.bodySpec, request.body).isRight
+    bodyId <- EitherT.liftF(lookupBody(request.bodySpec, request.body))
     alreadyExists <- EitherT.liftF(
-      vesselRepo.alreadyExists(request.body, vessel)
+      bodyId.fold(IO.pure(false))(vesselRepo.alreadyExists(_, vessel))
     )
-    votes <- EitherT.liftF(vesselRepo.getVotes(request.body, vessel))
+    votes <- EitherT.liftF(bodyId.fold(IO.pure(0))(vesselRepo.getVotes(_, vessel)))
   } yield VesselInfoResponse(
     alreadyUploaded = alreadyExists,
     votes = votes,
@@ -34,40 +43,48 @@ case class Vessels(vesselRepo: VesselRepository):
 
   def vote(request: VoteRequest, ip: String): IO[Unit] =
     val vesselHash = request.vesselHash
-    val body       = request.body
     val voteValue  = if request.upvote then 1 else -1
-    vesselRepo.upsertVote(ip, vesselHash, body, voteValue)
+    lookupBody(request.bodySpec, request.body).flatMap {
+      case Some(bodyId) => vesselRepo.upsertVote(ip, vesselHash, bodyId, voteValue)
+      case None         => IO.unit
+    }
 
   def downloadWithVotes(request: DownloadRequest): IO[DownloadResponse] =
-    for
-      vesselsWithVotes <- vesselRepo.getVesselsWithVotes(
-        request.body,
-        request.excludedHashes,
-        request.take,
-        if (request.allowableParts.isEmpty) None
-        else request.allowableParts.some
-      )
-      uniqueVessels = vesselsWithVotes
-        .map { case (hash, vessel, score) =>
-          UniqueVesselSpec(vessel.some, hash)
-        }
-        .take(Math.min(request.take, 10))
-    yield DownloadResponse(uniqueVessels)
+    lookupBody(request.bodySpec, request.body).flatMap {
+      case None => IO.pure(DownloadResponse())
+      case Some(bodyId) =>
+        for
+          vesselsWithVotes <- vesselRepo.getVesselsWithVotes(
+            bodyId,
+            request.excludedHashes,
+            request.take,
+            if (request.allowableParts.isEmpty) None
+            else request.allowableParts.some
+          )
+          uniqueVessels = vesselsWithVotes
+            .map { case (hash, vessel, score) =>
+              UniqueVesselSpec(vessel.some, hash)
+            }
+            .take(Math.min(request.take, 10))
+        yield DownloadResponse(uniqueVessels)
+    }
 
   def upload(request: UploadRequest): EitherT[IO, ValidationError, Unit] =
-    val body = request.body
     for
       vessel <- EitherT.fromOption(
         request.vessel,
         ValidationError("Missing vessel spec")
       )
-      _ <- EitherT.fromEither(
-        validateBody(body).left.map(error => ValidationError(error))
+      bodyRef <- EitherT.fromEither(
+        BodyRef.parse(request.bodySpec, request.body).left.map(error => ValidationError(error))
       )
       _ <- EitherT.fromEither(
-        validateVesselSpec(request.getVessel).left.map(error => ValidationError(error))
+        validateVesselSpec(vessel).left.map(error => ValidationError(error))
       )
-      _ <- EitherT.liftF(vesselRepo.upsertVessel(body, vessel))
+      bodyId <- EitherT.liftF(bodyRef match
+        case BodyRef.Legacy(id) => IO.pure(id)
+        case BodyRef.Spec(fp)   => bodyRepo.findOrCreate(fp))
+      _ <- EitherT.liftF(vesselRepo.upsertVessel(bodyId, vessel))
     yield ()
 
   val routes: HttpRoutes[IO] =

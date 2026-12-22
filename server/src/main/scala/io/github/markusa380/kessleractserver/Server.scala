@@ -18,8 +18,9 @@ object Server:
       client <- EmberClientBuilder.default[IO].build
       tx     <- Database.transactor
       vesselDatabase = VesselRepository(tx)
+      bodyDatabase   = BodyRepository(tx)
       httpApp =
-        Vessels(vesselDatabase).routes
+        Vessels(vesselDatabase, bodyDatabase).routes
           .<+>(HtmlReport(vesselDatabase).routes)
           .orNotFound
       finalHttpApp = EntityLimiter(httpApp, 100_000)

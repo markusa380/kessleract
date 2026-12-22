@@ -71,7 +71,7 @@ namespace Kessleract {
 
         public void StartVoteOnVessel(Vessel vessel, bool upvote) {
             var vesselHash = Naming.GetVesselHash(vessel);
-            var body = vessel.mainBody.flightGlobalsIndex;
+            var body = ToProtobuf.To(vessel.mainBody);
             StartCoroutine(VoteOnVesselCoroutine(vesselHash, body, upvote));
         }
 
@@ -86,7 +86,7 @@ namespace Kessleract {
             var protoVessel = FlightGlobals.ActiveVessel.BackupVessel();
             var vesselSpec = ToProtobuf.To(protoVessel);
             var requestBody = new Pb.UploadRequest {
-                Body = FlightGlobals.ActiveVessel.mainBody.flightGlobalsIndex,
+                BodySpec = ToProtobuf.To(FlightGlobals.ActiveVessel.mainBody),
                 Vessel = vesselSpec
             };
 
@@ -130,7 +130,7 @@ namespace Kessleract {
                     .ToList();
 
                 var requestBody = new Pb.DownloadRequest {
-                    Body = body.flightGlobalsIndex,
+                    BodySpec = ToProtobuf.To(body),
                     Take = take,
                 };
 
@@ -229,11 +229,11 @@ namespace Kessleract {
             return $"SMA: {orbitSnap.semiMajorAxis}, ECC: {orbitSnap.eccentricity}, INC: {orbitSnap.inclination}, AOP: {orbitSnap.argOfPeriapsis}, LAN: {orbitSnap.LAN}, MAAE: {orbitSnap.meanAnomalyAtEpoch}, EPOCH: {orbitSnap.epoch}, REFIDX: {orbitSnap.ReferenceBodyIndex}";
         }
 
-        private IEnumerator VoteOnVesselCoroutine(int vesselHash, int body, bool upvote) {
+        private IEnumerator VoteOnVesselCoroutine(int vesselHash, Pb.BodySpec body, bool upvote) {
             Log.Info($"Voting on abandoned vessel {vesselHash}, upvote: {upvote}");
 
             var requestBody = new Pb.VoteRequest {
-                Body = body,
+                BodySpec = body,
                 VesselHash = vesselHash,
                 Upvote = upvote
             };

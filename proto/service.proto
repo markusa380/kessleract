@@ -7,6 +7,7 @@ import "messages.proto";
 message UploadRequest {
     int32 body = 1;
     VesselSpec vessel = 2;
+    BodySpec body_spec = 3;
 }
 
 message UploadResponse {
@@ -18,6 +19,7 @@ message DownloadRequest {
     repeated int32 excluded_hashes = 2;
     int32 take = 3;
     repeated string allowable_parts = 4;
+    BodySpec body_spec = 5;
 }
 
 message DownloadResponse {
@@ -33,12 +35,14 @@ message VoteRequest {
     int32 body = 1;
     int32 vessel_hash = 2;
     bool upvote = 3;
+    BodySpec body_spec = 4;
 }
 
 
 message VesselInfoRequest {
     int32 body = 1;
     VesselSpec vessel = 2;
+    BodySpec body_spec = 3;
 }
 
 message VesselInfoResponse {
