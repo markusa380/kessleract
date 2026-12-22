@@ -11,8 +11,11 @@ import org.http4s._
 import org.http4s.circe.CirceEntityDecoder._
 import org.http4s.circe.CirceEntityEncoder._
 import org.http4s.dsl.io._
+import org.http4s.server.middleware.EntityLimiter
 import org.typelevel.ci.CIStringSyntax
 import scalapb_circe.codec._
+
+val maxDownloadTake = 10
 
 case class Vessels(vesselRepo: VesselRepository, bodyRepo: BodyRepository):
 
@@ -57,7 +60,7 @@ case class Vessels(vesselRepo: VesselRepository, bodyRepo: BodyRepository):
           vesselsWithVotes <- vesselRepo.getVesselsWithVotes(
             bodyId,
             request.excludedHashes,
-            request.take,
+            request.take.max(0).min(maxDownloadTake),
             if (request.allowableParts.isEmpty) None
             else request.allowableParts.some
           )
@@ -65,7 +68,6 @@ case class Vessels(vesselRepo: VesselRepository, bodyRepo: BodyRepository):
             .map { case (hash, vessel, tally) =>
               UniqueVesselSpec(vessel.some, hash)
             }
-            .take(Math.min(request.take, 10))
         yield DownloadResponse(uniqueVessels)
     }
 
@@ -143,13 +145,12 @@ case class Vessels(vesselRepo: VesselRepository, bodyRepo: BodyRepository):
       _ <- log.info(
         s"${requestId} Processing request: ${req.method} ${req.uri} (IP: $ip)"
       )
-      response <- response
-        .handleErrorWith(e =>
-          log.error(e)(
-            s"${requestId} Error processing request: ${e.getMessage}"
-          ) *>
-            InternalServerError()
-        )
+      response <- response.handleErrorWith {
+        case e: EntityLimiter.EntityTooLarge =>
+          log.warn(s"${requestId} Request body exceeds ${e.limit} bytes") *> PayloadTooLarge()
+        case e =>
+          log.error(e)(s"${requestId} Error processing request: ${e.getMessage}") *> InternalServerError()
+      }
       _ <- log.info(s"${requestId} Response status: ${response.status.code}")
     yield response
 
