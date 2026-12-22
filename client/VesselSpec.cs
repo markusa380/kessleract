@@ -2,6 +2,7 @@ using ModuleWheels;
 using UnityEngine;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Kessleract {
     public class FromProtobuf {
@@ -55,13 +56,10 @@ namespace Kessleract {
         }
 
         public static bool From(Pb.VesselSpec vesselSpec, CelestialBody body, int hash, out ProtoVessel vessel) {
-            var flightId = ShipConstruction.GetUniqueFlightID(HighLogic.CurrentGame.flightState);
-
-            var protoParts = new ConfigNode[vesselSpec.PartSpecs.Count];
-            for (int i = 0; i < vesselSpec.PartSpecs.Count; i++) {
-                var partSpec = vesselSpec.PartSpecs[i];
-                protoParts[i] = From(partSpec, flightId);
-            }
+            // GetUniqueFlightID only avoids IDs already in the flight state, not those just minted for this vessel
+            var protoParts = vesselSpec.PartSpecs
+                .Zip(UniqueFlightIds(HighLogic.CurrentGame.flightState).Distinct(), (partSpec, flightId) => From(partSpec, flightId))
+                .ToArray();
 
             var orbit = From(vesselSpec.OrbitSpec, body);
 
@@ -100,6 +98,12 @@ namespace Kessleract {
             }
 
             return true;
+        }
+
+        private static IEnumerable<uint> UniqueFlightIds(FlightState flightState) {
+            while (true) {
+                yield return ShipConstruction.GetUniqueFlightID(flightState);
+            }
         }
 
         private static void SetVariant(ProtoPartSnapshot partSnapshot, string variantName, AvailablePart availablePart) {
