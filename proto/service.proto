@@ -11,7 +11,9 @@ message UploadRequest {
 }
 
 message UploadResponse {
-    bool success = 1;
+    reserved 1;
+    reserved "success";
+    int32 tally = 2;
 }
 
 message DownloadRequest {
@@ -37,6 +39,8 @@ message VoteRequest {
     bool upvote = 3;
     BodySpec body_spec = 4;
 }
+
+message VoteResponse {}
 
 
 message VesselInfoRequest {

@@ -71,7 +71,7 @@ case class Vessels(vesselRepo: VesselRepository, bodyRepo: BodyRepository):
         yield DownloadResponse(uniqueVessels)
     }
 
-  def upload(request: UploadRequest): EitherT[IO, ValidationError, Unit] =
+  def upload(request: UploadRequest): EitherT[IO, ValidationError, UploadResponse] =
     for
       vessel <- EitherT.fromOption(
         request.vessel,
@@ -86,8 +86,9 @@ case class Vessels(vesselRepo: VesselRepository, bodyRepo: BodyRepository):
       bodyId <- EitherT.liftF(bodyRef match
         case BodyRef.Legacy(id) => IO.pure(id)
         case BodyRef.Spec(fp)   => bodyRepo.findOrCreate(fp))
-      _ <- EitherT.liftF(vesselRepo.upsertVessel(bodyId, vessel))
-    yield ()
+      _     <- EitherT.liftF(vesselRepo.upsertVessel(bodyId, vessel))
+      tally <- EitherT.liftF(vesselRepo.getTally(bodyId, vessel))
+    yield UploadResponse(tally = tally)
 
   val routes: HttpRoutes[IO] =
     HttpRoutes.of[IO] {
@@ -97,7 +98,7 @@ case class Vessels(vesselRepo: VesselRepository, bodyRepo: BodyRepository):
             reqBody <- req.as[kessleract.pb.service.VesselInfoRequest]
             res     <- vesselInfo(reqBody).value
             resp <- res.fold(
-              err => BadRequest(err.message),
+              err => rejected(err),
               resp => Ok(resp)
             )
           } yield resp
@@ -116,8 +117,8 @@ case class Vessels(vesselRepo: VesselRepository, bodyRepo: BodyRepository):
             req <- req.as[UploadRequest]
             res <- upload(req).value
             resp <- res.fold(
-              err => BadRequest(err.message),
-              _ => Ok()
+              err => rejected(err),
+              resp => Ok(resp)
             )
           } yield resp
         )
@@ -127,10 +128,13 @@ case class Vessels(vesselRepo: VesselRepository, bodyRepo: BodyRepository):
             voteReq <- req.as[VoteRequest]
             ip = getIp(req).getOrElse("unknown")
             _    <- vote(voteReq, ip)
-            resp <- Ok()
+            resp <- Ok(VoteResponse())
           } yield resp
         )
     }
+
+  def rejected(error: ValidationError): IO[Response[IO]] =
+    log.warn(s"Rejected request: ${error.message}") *> BadRequest(error.message)
 
   def logRequest(request: Request[IO])(requestId: RequestId): IO[Unit] =
     log.info(s"${requestId} Received request: ${request.method} ${request.uri}")

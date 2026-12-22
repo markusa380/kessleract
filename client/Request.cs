@@ -1,4 +1,3 @@
-
 using System;
 using System.Collections;
 using System.Text;
@@ -10,81 +9,93 @@ namespace Kessleract {
     class Request {
         public static IEnumerator UploadVesselCoroutine(
           Pb.UploadRequest requestBody,
-          Action onSuccess
+          Action<Pb.UploadResponse> onSuccess,
+          Action<string> onFailure
         ) {
-            var requestBodyJson = JsonFormatter.Default.Format(requestBody);
-
-            var request = new UnityWebRequest(KessleractConfig.Instance.ServerUrl + "/upload", "POST");
-            byte[] bodyRaw = Encoding.UTF8.GetBytes(requestBodyJson);
-            request.uploadHandler = new UploadHandlerRaw(bodyRaw);
-            request.downloadHandler = new DownloadHandlerBuffer();
-            request.SetRequestHeader("Content-Type", "application/json");
-            yield return request.SendWebRequest();
-
-            if (request.isNetworkError) {
-                Log.Info("Error while uploading vessel: " + request.error);
-            }
-            else if (request.responseCode != 200) {
-                Log.Info("Unexpected response code while uploading vessel: " + request.responseCode);
-            }
-
-            onSuccess.Invoke();
+            return Post("/upload", requestBody, Pb.UploadResponse.Parser, onSuccess, onFailure);
         }
 
         public static IEnumerator DownloadVesselCoroutine(
           Pb.DownloadRequest requestBody,
-          Action<Pb.DownloadResponse> onSuccess
+          Action<Pb.DownloadResponse> onSuccess,
+          Action<string> onFailure
         ) {
-            var requestBodyJson = JsonFormatter.Default.Format(requestBody);
-
-            var request = new UnityWebRequest(KessleractConfig.Instance.ServerUrl + "/download", "POST");
-            byte[] bodyRaw = Encoding.UTF8.GetBytes(requestBodyJson);
-            request.uploadHandler = new UploadHandlerRaw(bodyRaw);
-            request.downloadHandler = new DownloadHandlerBuffer();
-            request.SetRequestHeader("Content-Type", "application/json");
-            yield return request.SendWebRequest();
-
-            if (request.isNetworkError) {
-                Log.Info("Error while downloading vessels: " + request.error);
-                yield break;
-            }
-            else if (request.responseCode != 200) {
-                Log.Info("Unexpected response code while downloading vessels: " + request.responseCode);
-                yield break;
-            }
-
-            var responseBodyJson = request.downloadHandler.text;
-            var downloadResponse = Pb.DownloadResponse.Parser.ParseJson(responseBodyJson);
-
-            onSuccess.Invoke(downloadResponse);
+            return Post("/download", requestBody, Pb.DownloadResponse.Parser, onSuccess, onFailure);
         }
 
         public static IEnumerator GetVesselInfoCoroutine(
           Pb.VesselInfoRequest requestBody,
-          Action<Pb.VesselInfoResponse> onSuccess
+          Action<Pb.VesselInfoResponse> onSuccess,
+          Action<string> onFailure
         ) {
-            var requestBodyJson = JsonFormatter.Default.Format(requestBody);
+            return Post("/vesselinfo", requestBody, Pb.VesselInfoResponse.Parser, onSuccess, onFailure);
+        }
 
-            var request = new UnityWebRequest(KessleractConfig.Instance.ServerUrl + "/vesselinfo", "POST");
-            byte[] bodyRaw = Encoding.UTF8.GetBytes(requestBodyJson);
-            request.uploadHandler = new UploadHandlerRaw(bodyRaw);
-            request.downloadHandler = new DownloadHandlerBuffer();
-            request.SetRequestHeader("Content-Type", "application/json");
-            yield return request.SendWebRequest();
+        public static IEnumerator VoteCoroutine(
+          Pb.VoteRequest requestBody,
+          Action<Pb.VoteResponse> onSuccess,
+          Action<string> onFailure
+        ) {
+            return Post("/vote", requestBody, Pb.VoteResponse.Parser, onSuccess, onFailure);
+        }
 
+        private static IEnumerator Post<TResponse>(
+          string path,
+          IMessage requestBody,
+          MessageParser<TResponse> responseParser,
+          Action<TResponse> onSuccess,
+          Action<string> onFailure
+        ) where TResponse : IMessage<TResponse> {
+            var request = CreateRequest(path, requestBody, out var failure);
+            if (request != null) {
+                yield return request.SendWebRequest();
+                failure = FailureMessage(request);
+            }
+            var response = failure == null ? ParseResponse(responseParser, request.downloadHandler.text, out failure) : default(TResponse);
+            if (failure != null) {
+                Log.Info($"Request to {path} failed: {failure}");
+                onFailure.Invoke(failure);
+                yield break;
+            }
+            onSuccess.Invoke(response);
+        }
+
+        private static TResponse ParseResponse<TResponse>(MessageParser<TResponse> parser, string json, out string failure) where TResponse : IMessage<TResponse> {
+            failure = null;
+            try {
+                return parser.ParseJson(json);
+            }
+            catch (Exception e) {
+                failure = $"Invalid response: {e.Message}";
+                return default(TResponse);
+            }
+        }
+
+        private static UnityWebRequest CreateRequest(string path, IMessage requestBody, out string failure) {
+            failure = null;
+            try {
+                var request = new UnityWebRequest(KessleractConfig.Instance.ServerUrl + path, "POST") {
+                    uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(JsonFormatter.Default.Format(requestBody))),
+                    downloadHandler = new DownloadHandlerBuffer()
+                };
+                request.SetRequestHeader("Content-Type", "application/json");
+                return request;
+            }
+            catch (Exception e) {
+                failure = e.Message;
+                return null;
+            }
+        }
+
+        private static string FailureMessage(UnityWebRequest request) {
             if (request.isNetworkError) {
-                Log.Info("Error while getting vessel info: " + request.error);
-                yield break;
+                return request.error;
             }
-            else if (request.responseCode != 200) {
-                Log.Info("Unexpected response code while getting vessel info: " + request.responseCode);
-                yield break;
+            if (request.responseCode != 200) {
+                var body = request.downloadHandler.text;
+                return string.IsNullOrEmpty(body) ? $"HTTP {request.responseCode}" : body;
             }
-
-            var responseBodyJson = request.downloadHandler.text;
-            var vesselInfoResponse = Pb.VesselInfoResponse.Parser.ParseJson(responseBodyJson);
-
-            onSuccess.Invoke(vesselInfoResponse);
+            return null;
         }
     }
 }

@@ -1,11 +1,8 @@
 ﻿using System.Linq;
 using UnityEngine;
 using System;
-using UnityEngine.Networking;
 using System.Collections;
 using System.Collections.Generic;
-using System.Text;
-using Google.Protobuf;
 
 namespace Kessleract {
 
@@ -15,6 +12,11 @@ namespace Kessleract {
         public static Client Instance { get; private set; }
 
         public List<string> partsList = new List<string>();
+
+        public static event Action<Vessel, int> ActiveVesselUploaded;
+
+        public UploadStatus LastUpload { get; private set; }
+        public DownloadStatus LastDownload { get; private set; }
 
         private const int MAX_REQUESTS_PER_INTERVAL = 5;
 
@@ -38,8 +40,14 @@ namespace Kessleract {
             if (KessleractConfig.Instance.UploadEnabled) {
                 if (timeToUpload <= 0.0) {
                     timeToUpload = KessleractConfig.Instance.UploadIntervalSeconds;
-                    if (FlightGlobals.ActiveVessel != null && allowableSituations.Contains(FlightGlobals.ActiveVessel.situation)) {
-                        StartUploadCurrentVehicle();
+                    var vessel = FlightGlobals.ActiveVessel;
+                    if (vessel != null) {
+                        if (allowableSituations.Contains(vessel.situation)) {
+                            StartUploadCurrentVehicle();
+                        }
+                        else {
+                            LastUpload = new UploadStatus.Skipped(vessel.situation);
+                        }
                     }
                 }
             }
@@ -69,10 +77,15 @@ namespace Kessleract {
             StartCoroutine(DownloadAbandonedVehiclesCoroutine());
         }
 
-        public void StartVoteOnVessel(Vessel vessel, bool upvote) {
+        public void StartVoteOnVessel(Vessel vessel, bool upvote, Action onSuccess, Action<string> onFailure) {
             var vesselHash = Naming.GetVesselHash(vessel);
-            var body = ToProtobuf.To(vessel.mainBody);
-            StartCoroutine(VoteOnVesselCoroutine(vesselHash, body, upvote));
+            Log.Info($"Voting on abandoned vessel {vesselHash}, upvote: {upvote}");
+            var requestBody = new Pb.VoteRequest {
+                BodySpec = ToProtobuf.To(vessel.mainBody),
+                VesselHash = vesselHash,
+                Upvote = upvote
+            };
+            StartCoroutine(Request.VoteCoroutine(requestBody, _ => onSuccess(), onFailure));
         }
 
         private IEnumerator UploadCurrentVehicleCoroutine() {
@@ -83,21 +96,28 @@ namespace Kessleract {
                 yield break;
             }
 
-            var protoVessel = FlightGlobals.ActiveVessel.BackupVessel();
-            var vesselSpec = ToProtobuf.To(protoVessel);
+            var vessel = FlightGlobals.ActiveVessel;
             var requestBody = new Pb.UploadRequest {
-                BodySpec = ToProtobuf.To(FlightGlobals.ActiveVessel.mainBody),
-                Vessel = vesselSpec
+                BodySpec = ToProtobuf.To(vessel.mainBody),
+                Vessel = ToProtobuf.To(vessel.BackupVessel())
             };
 
-            yield return Request.UploadVesselCoroutine(requestBody, () =>
-                Log.Info("Upload of active vessel complete")
+            yield return Request.UploadVesselCoroutine(
+                requestBody,
+                response => {
+                    Log.Info("Upload of active vessel complete");
+                    LastUpload = new UploadStatus.Succeeded();
+                    ActiveVesselUploaded?.Invoke(vessel, response.Tally);
+                },
+                failure => LastUpload = new UploadStatus.Failed(failure)
             );
         }
 
         private IEnumerator DownloadAbandonedVehiclesCoroutine() {
             Log.Info("Downloading abandoned vehicles");
 
+            var loadedVessels = 0;
+            string failure = null;
             var startDownloadIndex = downloadIndex;
             var numBodies = FlightGlobals.Bodies.Count;
 
@@ -139,15 +159,20 @@ namespace Kessleract {
 
                 yield return Request.DownloadVesselCoroutine(
                     requestBody,
-                    (downloadResponse) => {
+                    downloadResponse => {
                         foreach (var uniqueVessel in downloadResponse.Vessels) {
-                            LoadProtoVesselFromSpec(uniqueVessel, body, true);
+                            if (LoadProtoVesselFromSpec(uniqueVessel, body, true)) {
+                                loadedVessels++;
+                            }
                         }
-                    }
+                    },
+                    downloadFailure => failure = downloadFailure
                 );
 
                 requestCount++;
             }
+
+            LastDownload = failure == null ? (DownloadStatus)new DownloadStatus.Succeeded(loadedVessels) : new DownloadStatus.Failed(failure);
         }
 
         class AbandonedVessel {
@@ -171,7 +196,7 @@ namespace Kessleract {
             return abandonedVesselsHashes;
         }
 
-        public void LoadProtoVesselFromSpec(
+        public bool LoadProtoVesselFromSpec(
                 Pb.UniqueVesselSpec uniqueVessel,
                 CelestialBody body,
                 bool safetyChecks
@@ -179,14 +204,14 @@ namespace Kessleract {
             var vesselSpec = uniqueVessel.Vessel;
 
             if (!FromProtobuf.From(vesselSpec, body, uniqueVessel.Hash, out var protoVessel)) {
-                return;
+                return false;
             }
 
             var orbit = protoVessel.orbitSnapShot.Load();
             var relativePos = orbit.getRelativePositionAtUT(Planetarium.GetUniversalTime());
 
             if (safetyChecks && !OrbitSafetyCheck(uniqueVessel, body, relativePos)) {
-                return;
+                return false;
             }
 
             if (KessleractConfig.Instance.DiscoveryModeEnabled) {
@@ -201,6 +226,7 @@ namespace Kessleract {
             Log.Info($"Loading abandoned vessel {uniqueVessel.Hash} into the game, orbit: {OrbitSnapshotToString(protoVessel.orbitSnapShot)}");
 
             protoVessel.Load(HighLogic.CurrentGame.flightState);
+            return true;
         }
 
         private static bool OrbitSafetyCheck(Pb.UniqueVesselSpec uniqueVessel, CelestialBody body, Vector3d relativePos) {
@@ -227,33 +253,6 @@ namespace Kessleract {
 
         private string OrbitSnapshotToString(OrbitSnapshot orbitSnap) {
             return $"SMA: {orbitSnap.semiMajorAxis}, ECC: {orbitSnap.eccentricity}, INC: {orbitSnap.inclination}, AOP: {orbitSnap.argOfPeriapsis}, LAN: {orbitSnap.LAN}, MAAE: {orbitSnap.meanAnomalyAtEpoch}, EPOCH: {orbitSnap.epoch}, REFIDX: {orbitSnap.ReferenceBodyIndex}";
-        }
-
-        private IEnumerator VoteOnVesselCoroutine(int vesselHash, Pb.BodySpec body, bool upvote) {
-            Log.Info($"Voting on abandoned vessel {vesselHash}, upvote: {upvote}");
-
-            var requestBody = new Pb.VoteRequest {
-                BodySpec = body,
-                VesselHash = vesselHash,
-                Upvote = upvote
-            };
-            var requestBodyJson = JsonFormatter.Default.Format(requestBody);
-
-            var request = new UnityWebRequest(KessleractConfig.Instance.ServerUrl + "/vote", "POST");
-            byte[] bodyRaw = Encoding.UTF8.GetBytes(requestBodyJson);
-            request.uploadHandler = new UploadHandlerRaw(bodyRaw);
-            request.downloadHandler = new DownloadHandlerBuffer();
-            request.SetRequestHeader("Content-Type", "application/json");
-            yield return request.SendWebRequest();
-
-            if (request.isNetworkError) {
-                Log.Info("Error while voting on vessel: " + request.error);
-            }
-            else if (request.responseCode != 200) {
-                Log.Info("Unexpected response code while voting on vessel: " + request.responseCode);
-            }
-
-            Log.Info("Vote on vessel complete");
         }
     }
 }

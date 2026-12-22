@@ -13,6 +13,7 @@ namespace Kessleract {
         public double DownloadIntervalSeconds { get; set; } = 60.0;
         public bool DownloadEnabled { get; set; } = false;
         public bool DiscoveryModeEnabled { get; set; } = true;
+        public RadarPreviewSettings RadarPreview { get; } = new RadarPreviewSettings();
         public int MaxAbandonedVehiclesPerBody { get; set; } = 5;
         public int LifeTime { get; set; } = 100 * 24 * 60 * 60;
         public int MaxLifeTime { get; set; } = 100 * 24 * 60 * 60;
@@ -36,6 +37,7 @@ namespace Kessleract {
             if (node.HasValue("DiscoveryModeEnabled")) {
                 DiscoveryModeEnabled = bool.Parse(node.GetValue("DiscoveryModeEnabled"));
             }
+            RadarPreview.Load(node);
             if (node.HasValue("MaxAbandonedVehiclesPerBody")) {
                 MaxAbandonedVehiclesPerBody = int.Parse(node.GetValue("MaxAbandonedVehiclesPerBody"));
             }
@@ -54,6 +56,7 @@ namespace Kessleract {
             node.AddValue("DownloadIntervalSeconds", DownloadIntervalSeconds);
             node.AddValue("DownloadEnabled", DownloadEnabled);
             node.AddValue("DiscoveryModeEnabled", DiscoveryModeEnabled);
+            RadarPreview.Save(node);
             node.AddValue("MaxAbandonedVehiclesPerBody", MaxAbandonedVehiclesPerBody);
             node.AddValue("LifeTime", LifeTime);
             node.AddValue("MaxLifeTime", MaxLifeTime);
