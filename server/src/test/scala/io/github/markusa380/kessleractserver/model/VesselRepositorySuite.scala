@@ -1,6 +1,7 @@
 package io.github.markusa380.kessleractserver.model
 
 import cats.effect._
+import cats.syntax.all._
 import com.dimafeng.testcontainers.PostgreSQLContainer
 import com.dimafeng.testcontainers.munit._
 import doobie.util.ExecutionContexts
@@ -72,8 +73,8 @@ class VesselRepositorySuite extends CatsEffectSuite with TestContainerForEach {
         _ <- repo.upsertVote("ip2", hash, bodyId, 1)
         _ <- repo.upsertVote("ip3", hash, bodyId, -1)
 
-        votes <- repo.getVotes(bodyId, testVessel)
-        _ = assert(votes == 1, "Vote total should be 1")
+        tally <- repo.getTally(bodyId, testVessel)
+        _ = assert(tally == 1, "Vote tally should be 1")
 
         upDownVotes <- repo.getVoteCounts
         _ = assert(
@@ -89,7 +90,7 @@ class VesselRepositorySuite extends CatsEffectSuite with TestContainerForEach {
         )
         _ = assert(
           r5 == List((hash, testVessel, 1)),
-          "Should return the vessel with correct vote score"
+          "Should return the vessel with correct vote tally"
         )
 
         vesselSlightlyModified = testVessel.copy(
@@ -150,6 +151,25 @@ class VesselRepositorySuite extends CatsEffectSuite with TestContainerForEach {
           ).sortBy(_._1),
           "Should return both vessels"
         )
+      } yield ()
+    }
+  }
+
+  test("vessels without votes are still drawn, but less often than upvoted ones") {
+    val bodyId         = 42
+    val unvotedVessel  = testVessel.copy(partSpecs = testVessel.partSpecs.take(2))
+    val upvotedHash    = vesselHash(testVessel)
+    val unvotedHash    = vesselHash(unvotedVessel)
+    val drawSingleHash = (repo: VesselRepository) => repo.getVesselsWithVotes(bodyId, excludedHashes = Seq.empty, take = 1, allowablePartsOpt = None).map(_.map(_._1))
+    withRepo { repo =>
+      for {
+        _     <- repo.upsertVessel(bodyId, testVessel)
+        _     <- repo.upsertVessel(bodyId, unvotedVessel)
+        _     <- (1 to 9).toList.traverse_(i => repo.upsertVote(s"ip$i", upvotedHash, bodyId, 1))
+        draws <- drawSingleHash(repo).replicateA(200).map(_.flatten)
+        counts = draws.groupMapReduce(identity)(_ => 1)(_ + _)
+        _      = assert(counts.getOrElse(unvotedHash, 0) > 0, s"Unvoted vessel should be drawn sometimes: $counts")
+        _      = assert(counts.getOrElse(upvotedHash, 0) > counts.getOrElse(unvotedHash, 0), s"Upvoted vessel should be drawn more often: $counts")
       } yield ()
     }
   }

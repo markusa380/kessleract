@@ -9,7 +9,14 @@ import doobie.postgres.implicits._
 import io.github.markusa380.kessleractserver.vesselHash
 import kessleract.pb.messages._
 
+object VesselRepository {
+  val baseWeight    = 1.0
+  val weightPerVote = 0.3
+  val minimumWeight = 0.1
+}
+
 class VesselRepository(transactor: HikariTransactor[IO]) {
+  import VesselRepository._
 
   def alreadyExists(bodyId: Int, vessel: VesselSpec): IO[Boolean] = {
     val hash = vesselHash(vessel)
@@ -18,7 +25,7 @@ class VesselRepository(transactor: HikariTransactor[IO]) {
     """.query[Int].unique.transact(transactor).map(_ > 0)
   }
 
-  def getVotes(bodyId: Int, vessel: VesselSpec): IO[Int] = {
+  def getTally(bodyId: Int, vessel: VesselSpec): IO[Int] = {
     val hash = vesselHash(vessel)
     sql"""
       SELECT COALESCE(SUM(vote), 0) FROM vessel_votes WHERE body = $bodyId AND vessel_hash = $hash
@@ -35,7 +42,7 @@ class VesselRepository(transactor: HikariTransactor[IO]) {
     """.update.run.transact(transactor).void
   }
 
-  // Get vessels for a body, excluding hashes, ordered by vote score
+  // Get vessels for a body, excluding hashes, drawn randomly, weighted by vote tally
   def getVesselsWithVotes(
       bodyId: Int,
       excludedHashes: Seq[Int],
@@ -49,19 +56,20 @@ class VesselRepository(transactor: HikariTransactor[IO]) {
       case None                 => fr0""
     }
     sql"""
-        SELECT v.vessel_hash, v.vessel_spec, COALESCE(vv.score, 0) AS score
+        SELECT v.vessel_hash, v.vessel_spec, COALESCE(vv.tally, 0) AS tally
         FROM vessel v
         LEFT JOIN (
-          SELECT vessel_hash, body, SUM(vote) AS score
+          SELECT vessel_hash, body, SUM(vote) AS tally
           FROM vessel_votes
           GROUP BY vessel_hash, body
         ) vv ON v.vessel_hash = vv.vessel_hash AND v.body_id = vv.body
         WHERE v.body_id = $bodyId $exclusion $partsFilter
-        ORDER BY (COALESCE(vv.score, 0) * random()) DESC
+        -- Weighted random sampling (Efraimidis-Spirakis): the chance to be drawn is proportional to the weight
+        ORDER BY power(random(), 1.0 / GREATEST($baseWeight + $weightPerVote * COALESCE(vv.tally, 0), $minimumWeight)) DESC
         LIMIT $take
       """.query[(Int, Array[Byte], Int)].to[List].transact(transactor).map { rows =>
-      rows.map { case (hash, bytes, score) =>
-        (hash, VesselSpec.parseFrom(bytes), score)
+      rows.map { case (hash, bytes, tally) =>
+        (hash, VesselSpec.parseFrom(bytes), tally)
       }
     }
   }

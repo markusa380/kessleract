@@ -34,10 +34,10 @@ case class Vessels(vesselRepo: VesselRepository, bodyRepo: BodyRepository):
     alreadyExists <- EitherT.liftF(
       bodyId.fold(IO.pure(false))(vesselRepo.alreadyExists(_, vessel))
     )
-    votes <- EitherT.liftF(bodyId.fold(IO.pure(0))(vesselRepo.getVotes(_, vessel)))
+    tally <- EitherT.liftF(bodyId.fold(IO.pure(0))(vesselRepo.getTally(_, vessel)))
   } yield VesselInfoResponse(
     alreadyUploaded = alreadyExists,
-    votes = votes,
+    votes = tally,
     canUpload = isValid
   )
 
@@ -62,7 +62,7 @@ case class Vessels(vesselRepo: VesselRepository, bodyRepo: BodyRepository):
             else request.allowableParts.some
           )
           uniqueVessels = vesselsWithVotes
-            .map { case (hash, vessel, score) =>
+            .map { case (hash, vessel, tally) =>
               UniqueVesselSpec(vessel.some, hash)
             }
             .take(Math.min(request.take, 10))
