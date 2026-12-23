@@ -1,21 +1,16 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.Rendering;
 
 namespace Kessleract {
     public static class RadarPreview {
-        private class PlacedPart {
-            public AvailablePart Info;
-            public Vector3 Position;
-            public Quaternion Rotation;
-            public string VariantName;
-        }
-
         private class MeshDraw {
             public Mesh Mesh;
             public Matrix4x4 Matrix;
+            public bool IsBaked;
         }
 
         private static Material facingMaterial;
@@ -36,92 +31,54 @@ namespace Kessleract {
         public static Image Render(Vessel vessel, Vector3 viewDirection, Vector3 up, RadarPreviewSettings settings) {
             var size = settings.ClampedResolution;
             var toVessel = Quaternion.Inverse(vessel.transform.rotation);
-            var draws = PlacedParts(vessel).SelectMany(MeshDraws).ToList();
+            var draws = VesselMeshDraws(vessel);
             if (draws.Count == 0) {
                 return new Image { Texture = Stylize(new float[size, size], settings), CrossSectionSquareMeters = 0 };
             }
             var frame = FrameOf(draws, toVessel * viewDirection, toVessel * up);
             var halfExtent = HalfExtent(frame, settings.ClampedMarginFraction);
             var facing = RenderFacing(draws, frame, halfExtent, size);
+            foreach (var draw in draws.Where(d => d.IsBaked)) {
+                UnityEngine.Object.Destroy(draw.Mesh);
+            }
             var pixelSize = 2 * halfExtent / size;
             var litPixels = facing.Cast<float?>().Count(f => f.HasValue);
             var returns = Generate(size, (x, y) => facing[x, y] is float f ? settings.MinimumReturn + (settings.MaximumReturn - settings.MinimumReturn) * f * f : 0);
             return new Image { Texture = Stylize(returns, settings), CrossSectionSquareMeters = litPixels * pixelSize * pixelSize };
         }
 
-        private static IEnumerable<PlacedPart> PlacedParts(Vessel vessel) {
-            return vessel.loaded
-                ? vessel.parts.Select(PlacedPartOf)
-                : vessel.protoVessel.protoPartSnapshots.Select(PlacedPartOf);
+        private static List<MeshDraw> VesselMeshDraws(Vessel vessel) {
+            var stopwatch = Stopwatch.StartNew();
+            var draws = vessel.loaded
+                ? vessel.parts.SelectMany(part => MeshDraws(part, vessel.transform.worldToLocalMatrix)).ToList()
+                : vessel.protoVessel.protoPartSnapshots.SelectMany(snapshot => PosedPart.With(snapshot, part => MeshDraws(part, Matrix4x4.identity))).ToList();
+            Log.Info($"Collected {draws.Count} meshes of {vessel.vesselName} for the radar preview in {stopwatch.ElapsedMilliseconds} ms");
+            return draws;
         }
 
-        private static PlacedPart PlacedPartOf(Part part) {
-            return new PlacedPart {
-                Info = part.partInfo,
-                Position = part.orgPos,
-                Rotation = part.orgRot,
-                VariantName = part.variants?.SelectedVariant?.Name
-            };
+        private static List<MeshDraw> MeshDraws(Part part, Matrix4x4 worldToVessel) {
+            // Parts are nested in their parent part, so only the part's own model is searched
+            var model = part.transform.Find("model") ?? part.transform;
+            var staticMeshes = model.GetComponentsInChildren<MeshFilter>()
+                .Where(filter => filter.sharedMesh != null && IsRendered(filter.GetComponent<Renderer>()))
+                .Select(filter => new MeshDraw { Mesh = filter.sharedMesh, Matrix = worldToVessel * filter.transform.localToWorldMatrix });
+            var skinnedMeshes = model.GetComponentsInChildren<SkinnedMeshRenderer>()
+                .Where(renderer => renderer.sharedMesh != null && IsRendered(renderer))
+                .Select(renderer => BakedMeshDraw(renderer, worldToVessel));
+            return staticMeshes.Concat(skinnedMeshes).ToList();
         }
 
-        private static PlacedPart PlacedPartOf(ProtoPartSnapshot snapshot) {
-            return new PlacedPart {
-                Info = snapshot.partInfo,
-                Position = snapshot.position,
-                Rotation = snapshot.rotation,
-                VariantName = snapshot.FindModule("ModulePartVariants")?.moduleValues?.GetValue("selectedVariant")
-            };
+        private static bool IsRendered(Renderer renderer) {
+            return renderer != null && renderer.enabled;
         }
 
-        private static IEnumerable<MeshDraw> MeshDraws(PlacedPart part) {
-            var prefab = part.Info?.partPrefab;
-            if (prefab == null) {
-                return Enumerable.Empty<MeshDraw>();
-            }
-            var partToVessel = Matrix4x4.TRS(part.Position, part.Rotation, Vector3.one);
-            var prefabToPart = prefab.transform.worldToLocalMatrix;
-            var variantSwitches = VariantSwitches(part, prefab);
-            var staticMeshes = prefab.GetComponentsInChildren<MeshFilter>(true)
-                .Where(filter => IsRendered(filter.GetComponent<Renderer>(), prefab.transform, variantSwitches))
-                .Select(filter => new { filter.sharedMesh, filter.transform });
-            var skinnedMeshes = prefab.GetComponentsInChildren<SkinnedMeshRenderer>(true)
-                .Where(renderer => IsRendered(renderer, prefab.transform, variantSwitches))
-                .Select(renderer => new { renderer.sharedMesh, renderer.transform });
-            return staticMeshes.Concat(skinnedMeshes)
-                .Where(m => m.sharedMesh != null)
-                .Select(m => new MeshDraw { Mesh = m.sharedMesh, Matrix = partToVessel * prefabToPart * m.transform.localToWorldMatrix })
-                .ToList();
-        }
-
-        // Prefabs never start, so KSP never applies their variant; apply the part's stored variant, or its default, here
-        private static Dictionary<Transform, bool> VariantSwitches(PlacedPart part, Part prefab) {
-            var variant = (part.VariantName == null ? null : part.Info.GetVariant(part.VariantName)) ?? prefab.variants?.SelectedVariant;
-            var switches = new Dictionary<Transform, bool>();
-            if (variant == null) {
-                return switches;
-            }
-            var model = prefab.transform.Find("model") ?? prefab.transform;
-            var modelTransforms = model.GetComponentsInChildren<Transform>(true);
-            foreach (var info in variant.InfoGameObjects) {
-                var target = modelTransforms.FirstOrDefault(t => t.name == info.Name);
-                if (target != null) {
-                    switches[target] = info.Status;
-                }
-            }
-            return switches;
-        }
-
-        // The prefab itself is inactive, so activeInHierarchy is always false; only the parts below it decide visibility
-        private static bool IsRendered(Renderer renderer, Transform prefabRoot, Dictionary<Transform, bool> variantSwitches) {
-            if (renderer == null || !renderer.enabled) {
-                return false;
-            }
-            for (var t = renderer.transform; t != prefabRoot; t = t.parent) {
-                if (!(variantSwitches.TryGetValue(t, out var switchedOn) ? switchedOn : t.gameObject.activeSelf)) {
-                    return false;
-                }
-            }
-            return true;
+        // Baked vertices already include the renderer's scale
+        private static MeshDraw BakedMeshDraw(SkinnedMeshRenderer renderer, Matrix4x4 worldToVessel) {
+            var mesh = new Mesh();
+            renderer.BakeMesh(mesh);
+            mesh.RecalculateBounds();
+            var unscaled = Matrix4x4.TRS(renderer.transform.position, renderer.transform.rotation, Vector3.one);
+            return new MeshDraw { Mesh = mesh, Matrix = worldToVessel * unscaled, IsBaked = true };
         }
 
         private static Frame FrameOf(List<MeshDraw> draws, Vector3 viewDirection, Vector3 up) {
