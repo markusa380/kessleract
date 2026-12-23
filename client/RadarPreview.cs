@@ -6,7 +6,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 namespace Kessleract {
-    public static class RadarPreview {
+    public class RadarPreview : IDisposable {
         private class MeshDraw {
             public Mesh Mesh;
             public Matrix4x4 Matrix;
@@ -15,9 +15,13 @@ namespace Kessleract {
 
         private static Material facingMaterial;
 
+        private readonly Vessel vessel;
+        private readonly List<MeshDraw> allDraws;
+
         public class Image {
             public Texture2D Texture;
-            public float CrossSectionSquareMeters;
+            // Null if the vessel is out of sight
+            public float? CrossSectionSquareMeters;
         }
 
         private class Frame {
@@ -28,19 +32,33 @@ namespace Kessleract {
             public float Span => Mathf.Max(Max.x - Min.x, Max.y - Min.y);
         }
 
-        public static Image Render(Vessel vessel, Vector3 viewDirection, Vector3 up, RadarPreviewSettings settings) {
-            var size = settings.ClampedResolution;
-            var toVessel = Quaternion.Inverse(vessel.transform.rotation);
-            var draws = VesselMeshDraws(vessel);
-            if (draws.Count == 0) {
-                return new Image { Texture = Stylize(new float[size, size], settings), CrossSectionSquareMeters = 0 };
-            }
-            var frame = FrameOf(draws, toVessel * viewDirection, toVessel * up);
-            var halfExtent = HalfExtent(frame, settings.ClampedMarginFraction);
-            var facing = RenderFacing(draws, frame, halfExtent, size);
-            foreach (var draw in draws.Where(d => d.IsBaked)) {
+        public RadarPreview(Vessel vessel) {
+            this.vessel = vessel;
+            allDraws = VesselMeshDraws(vessel);
+        }
+
+        public void Dispose() {
+            foreach (var draw in allDraws.Where(d => d.IsBaked)) {
                 UnityEngine.Object.Destroy(draw.Mesh);
             }
+        }
+
+        public static Image Nothing(double distanceMeters, RadarPreviewSettings settings) {
+            var size = settings.ResolutionAt(distanceMeters);
+            return new Image { Texture = Stylize(new float[size, size], settings) };
+        }
+
+        public Image Render(Vector3 lineOfSight, Vector3 up, RadarPreviewSettings settings) {
+            // Meshes generated for a loaded vessel, such as fairings, disappear when it is unloaded
+            var draws = allDraws.Where(d => d.Mesh != null).ToList();
+            if (draws.Count == 0) {
+                return Nothing(lineOfSight.magnitude, settings);
+            }
+            var toVessel = Quaternion.Inverse(vessel.transform.rotation);
+            var frame = FrameOf(draws, toVessel * lineOfSight.normalized, toVessel * up);
+            var halfExtent = HalfExtent(frame, settings.ClampedMarginFraction);
+            var size = settings.ResolutionAt(lineOfSight.magnitude, 2 * halfExtent);
+            var facing = RenderFacing(draws, frame, halfExtent, size);
             var pixelSize = 2 * halfExtent / size;
             var litPixels = facing.Cast<float?>().Count(f => f.HasValue);
             var returns = Generate(size, (x, y) => facing[x, y] is float f ? settings.MinimumReturn + (settings.MaximumReturn - settings.MinimumReturn) * f * f : 0);
@@ -213,8 +231,14 @@ namespace Kessleract {
 
         private static float[,] Blurred(float[,] image, float[] kernel, int dx, int dy) {
             var radius = kernel.Length / 2;
-            return Generate(image.GetLength(0), (x, y) => Enumerable.Range(-radius, kernel.Length)
-                .Sum(k => kernel[k + radius] * PixelOrBlack(image, x + k * dx, y + k * dy)));
+            // A plain loop, as this runs over a million times per image
+            return Generate(image.GetLength(0), (x, y) => {
+                var sum = 0f;
+                for (var k = -radius; k <= radius; k++) {
+                    sum += kernel[k + radius] * PixelOrBlack(image, x + k * dx, y + k * dy);
+                }
+                return sum;
+            });
         }
 
         private static float PixelOrBlack(float[,] image, int x, int y) {
