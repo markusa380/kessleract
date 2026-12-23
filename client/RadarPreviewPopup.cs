@@ -31,7 +31,7 @@ namespace Kessleract {
                 return;
             }
             try {
-                var image = RenderFromHomeBody(vessel);
+                var image = vessel.LandedOrSplashed ? RenderFromAbove(vessel) : RenderFromHomeBody(vessel);
                 preview = image.Texture;
                 AddToMenu(menu, image);
             }
@@ -51,6 +51,12 @@ namespace Kessleract {
 
         private static Vessel TargetedVessel(MapContextMenu menu) {
             return screenCasterField.GetValue(menu) is OrbitRendererBase.OrbitCastHit hit ? hit.driver?.vessel : null;
+        }
+
+        private static RadarPreview.Image RenderFromAbove(Vessel vessel) {
+            var down = -(Vector3)vessel.mainBody.GetSurfaceNVector(vessel.latitude, vessel.longitude);
+            var north = vessel.mainBody.transform.up;
+            return RadarPreview.Render(vessel, down, north, KessleractConfig.Instance.RadarPreview);
         }
 
         private static RadarPreview.Image RenderFromHomeBody(Vessel vessel) {

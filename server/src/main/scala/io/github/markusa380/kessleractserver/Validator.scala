@@ -9,6 +9,8 @@ val minVesselParts          = 3
 val maxPartNameLength       = 50
 val maxAttachNodeNameLength = 50
 val moduleVariantNameLength = 50
+val maxTerrainHeight        = 1000000.0
+val maxHeightAboveTerrain   = 100.0
 
 def validateVesselSpec(vessel: pb.VesselSpec): Either[String, Unit] = for {
   _ <- Either.cond(vessel.partSpecs.size >= minVesselParts, (), s"Vessel must have at least $minVesselParts parts, found: ${vessel.partSpecs.size}")
@@ -21,7 +23,30 @@ def validateVesselSpec(vessel: pb.VesselSpec): Either[String, Unit] = for {
         _ <- res
       } yield ()
     }
-  _ <- vessel.orbitSpec.fold(Left("Missing orbit"))(validateOrbit)
+  _ <- validateLocation(vessel.location)
+} yield ()
+
+def validateLocation(location: pb.VesselSpec.Location): Either[String, Unit] = location match {
+  case pb.VesselSpec.Location.OrbitSpec(orbit)    => validateOrbit(orbit)
+  case pb.VesselSpec.Location.LandedSpec(landing) => validateLanding(landing)
+  case pb.VesselSpec.Location.Empty               => Left("Missing orbit or landing location")
+}
+
+def validateLanding(landing: pb.LandedSpec): Either[String, Unit] = for {
+  _ <- Either.cond(landing.latitude >= -90 && landing.latitude <= 90, (), "Latitude must be in [-90, 90]")
+  _ <- Either.cond(landing.longitude >= -180 && landing.longitude <= 180, (), "Longitude must be in [-180, 180]")
+  _ <- Either.cond(math.abs(landing.terrainHeight) <= maxTerrainHeight, (), s"Terrain height must be in [-$maxTerrainHeight, $maxTerrainHeight]")
+  _ <- Either.cond(
+    math.abs(landing.altitude - landing.terrainHeight) <= maxHeightAboveTerrain,
+    (),
+    s"Altitude must be within $maxHeightAboveTerrain meters of the terrain height"
+  )
+  _ <- Either.cond(
+    landing.terrainDetail.exists(detail => detail.minSubdivision > 0 && detail.maxSubdivision > detail.minSubdivision),
+    (),
+    "Terrain detail must have a minimum subdivision above 0 and a higher maximum subdivision"
+  )
+  _ <- landing.rotation.fold(Left("Landed vessel rotation cannot be empty"))(validatePartRotation)
 } yield ()
 
 def validatePart(

@@ -55,13 +55,31 @@ namespace Kessleract {
             );
         }
 
+        public static SurfaceLocation From(Pb.LandedSpec landedSpec, CelestialBody body) {
+            return new SurfaceLocation(body, landedSpec.Latitude, landedSpec.Longitude);
+        }
+
+        private static void PlaceLanded(ProtoVessel vessel, Pb.LandedSpec landedSpec) {
+            vessel.situation = Vessel.Situations.LANDED;
+            vessel.landed = true;
+            vessel.latitude = landedSpec.Latitude;
+            vessel.longitude = landedSpec.Longitude;
+            vessel.altitude = landedSpec.Altitude;
+            vessel.rotation = From(landedSpec.Rotation);
+            // KSP keeps the position and rotation of a vessel that is not new and landed with the current terrain detail
+            vessel.vesselSpawning = false;
+            vessel.PQSminLevel = landedSpec.TerrainDetail.MinSubdivision;
+            vessel.PQSmaxLevel = landedSpec.TerrainDetail.MaxSubdivision;
+        }
+
         public static bool From(Pb.VesselSpec vesselSpec, CelestialBody body, int hash, out ProtoVessel vessel) {
             // GetUniqueFlightID only avoids IDs already in the flight state, not those just minted for this vessel
             var protoParts = vesselSpec.PartSpecs
                 .Zip(UniqueFlightIds(HighLogic.CurrentGame.flightState).Distinct(), (partSpec, flightId) => From(partSpec, flightId))
                 .ToArray();
 
-            var orbit = From(vesselSpec.OrbitSpec, body);
+            var isLanded = vesselSpec.LocationCase == Pb.VesselSpec.LocationOneofCase.LandedSpec;
+            var orbit = isLanded ? From(vesselSpec.LandedSpec, body).ToOrbit() : From(vesselSpec.OrbitSpec, body);
 
             ConfigNode vesselNode = ProtoVessel.CreateVesselNode(
               Naming.ABANDONED_VESSEL_PREFIX + hash.ToString(),
@@ -95,6 +113,12 @@ namespace Kessleract {
                 PopulateModules(partSnapshot, availablePart, partSpec);
 
                 SetVariant(partSnapshot, partSpec.ModuleVariantName, availablePart);
+            }
+
+            vessel.actionGroups.SetValue(nameof(KSPActionGroup.Brakes), "True, 0", createIfNotFound: true);
+
+            if (isLanded) {
+                PlaceLanded(vessel, vesselSpec.LandedSpec);
             }
 
             return true;
@@ -171,8 +195,10 @@ namespace Kessleract {
                 }
 
                 if (prefabModule is ModuleAnimateGeneric) {
+                    // For these modules, IsDeployed contains animSwitch, which KSP sets while the part is not deployed.
+                    // Existing uploads rely on this.
                     config.SetValue("animSwitch", partSpec.IsDeployed);
-                    config.SetValue("animTime", partSpec.IsDeployed ? 1 : 0);
+                    config.SetValue("animTime", partSpec.IsDeployed ? 0 : 1);
                 }
             }
         }
@@ -282,8 +308,7 @@ namespace Kessleract {
                         Log.Error($"Could not find animSwitch for ModuleAnimateGeneric on part {snapshot.partName}, skipping");
                         continue;
                     }
-                    var isDeployed = animSwitch == "True";
-                    partSpec.IsDeployed = isDeployed;
+                    partSpec.IsDeployed = animSwitch == "True";
                 }
             }
         }
@@ -300,6 +325,19 @@ namespace Kessleract {
             };
         }
 
+        private static Pb.LandedSpec ToLanded(ProtoVessel protoVessel) {
+            var body = FlightGlobals.Bodies[protoVessel.orbitSnapShot.ReferenceBodyIndex];
+            var location = new SurfaceLocation(body, protoVessel.latitude, protoVessel.longitude);
+            return new Pb.LandedSpec {
+                Latitude = location.Latitude,
+                Longitude = location.Longitude,
+                TerrainHeight = location.TerrainHeight,
+                Altitude = protoVessel.altitude,
+                Rotation = To(protoVessel.rotation),
+                TerrainDetail = TerrainDetail.Of(body)
+            };
+        }
+
         public static Pb.VesselSpec To(ProtoVessel protoVessel) {
             var allParts = protoVessel.protoPartSnapshots;
             var parts = new Pb.PartSpec[allParts.Count];
@@ -308,9 +346,9 @@ namespace Kessleract {
                 parts[i] = To(part);
             }
 
-            var vesselSpec = new Pb.VesselSpec {
-                OrbitSpec = To(protoVessel.orbitSnapShot)
-            };
+            var vesselSpec = protoVessel.landed
+                ? new Pb.VesselSpec { LandedSpec = ToLanded(protoVessel) }
+                : new Pb.VesselSpec { OrbitSpec = To(protoVessel.orbitSnapShot) };
 
             vesselSpec.PartSpecs.AddRange(parts);
 

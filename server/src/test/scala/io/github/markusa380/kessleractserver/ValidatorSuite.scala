@@ -1,0 +1,38 @@
+package io.github.markusa380.kessleractserver
+
+import kessleract.pb.messages._
+import munit.FunSuite
+
+class ValidatorSuite extends FunSuite {
+
+  val landing = LandedSpec(
+    latitude = -12.5,
+    longitude = 170.0,
+    terrainHeight = 1234.5,
+    altitude = 1237.0,
+    rotation = Some(Quaternion(w = 1.0f)),
+    terrainDetail = Some(TerrainDetail(minSubdivision = 1, maxSubdivision = 10))
+  )
+
+  def isValid(landing: LandedSpec): Boolean = validateLocation(VesselSpec.Location.LandedSpec(landing)).isRight
+
+  test("a complete landing location is valid") {
+    assert(isValid(landing))
+  }
+
+  test("a vessel without any location is invalid") {
+    assert(validateLocation(VesselSpec.Location.Empty).isLeft)
+  }
+
+  test("landing locations with impossible values are invalid") {
+    assert(!isValid(landing.copy(latitude = 91.0)))
+    assert(!isValid(landing.copy(longitude = 181.0)))
+    assert(!isValid(landing.copy(latitude = Double.NaN)))
+    assert(!isValid(landing.copy(terrainHeight = Double.PositiveInfinity)))
+    assert(!isValid(landing.copy(altitude = 0.0)))
+    assert(!isValid(landing.copy(altitude = Double.NaN)))
+    assert(!isValid(landing.copy(rotation = None)))
+    assert(!isValid(landing.copy(terrainDetail = None)))
+    assert(!isValid(landing.copy(terrainDetail = Some(TerrainDetail()))))
+  }
+}

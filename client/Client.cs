@@ -18,11 +18,9 @@ namespace Kessleract {
         public UploadStatus LastUpload { get; private set; }
         public DownloadStatus LastDownload { get; private set; }
 
-        private const int MAX_REQUESTS_PER_INTERVAL = 5;
-
-        public static Vessel.Situations[] allowableSituations = new Vessel.Situations[] {
-          Vessel.Situations.ORBITING
-        };
+        private const double MIN_VESSEL_DISTANCE_METERS = 1000;
+        private const double MAX_LANDED_SPEED_METERS_PER_SECOND = 0.5;
+        private const double MAX_TERRAIN_HEIGHT_DIFFERENCE_METERS = 1;
 
         public void Start() {
             Instance = this;
@@ -31,7 +29,8 @@ namespace Kessleract {
 
         double timeToUpload = 10.0;
         double timeToDownload = 10.0;
-        private int downloadIndex = 0;
+        private readonly IEnumerator<DownloadTarget> downloadTargets = DownloadTarget.Cycle();
+        public bool IsDownloadingForBody { get; private set; }
 
         public void Update() {
             timeToUpload -= Time.deltaTime;
@@ -42,17 +41,18 @@ namespace Kessleract {
                     timeToUpload = KessleractConfig.Instance.UploadIntervalSeconds;
                     var vessel = FlightGlobals.ActiveVessel;
                     if (vessel != null) {
-                        if (allowableSituations.Contains(vessel.situation)) {
+                        var problem = CheckForUploadProblem(vessel);
+                        if (problem == null) {
                             StartUploadCurrentVehicle();
                         }
                         else {
-                            LastUpload = new UploadStatus.Skipped(vessel.situation);
+                            LastUpload = new UploadStatus.Skipped(problem);
                         }
                     }
                 }
             }
 
-            if (KessleractConfig.Instance.DownloadEnabled) {
+            if (KessleractConfig.Instance.DownloadEnabled && !IsDownloadingForBody) {
                 if (timeToDownload <= 0.0) {
                     timeToDownload = KessleractConfig.Instance.DownloadIntervalSeconds;
                     StartDownloadAbandonedVehicles();
@@ -69,12 +69,36 @@ namespace Kessleract {
             }
         }
 
+        private static string CheckForUploadProblem(Vessel vessel) {
+            if (vessel.situation == Vessel.Situations.ORBITING) {
+                return null;
+            }
+            if (vessel.situation == Vessel.Situations.LANDED) {
+                if (LocationOf(vessel).IsNearLaunchSite()) {
+                    return "it is too close to a launch site";
+                }
+                if (vessel.srfSpeed > MAX_LANDED_SPEED_METERS_PER_SECOND) {
+                    return "it is moving";
+                }
+                return null;
+            }
+            return $"situation {vessel.situation} is not allowed";
+        }
+
+        private static SurfaceLocation LocationOf(Vessel vessel) {
+            return new SurfaceLocation(vessel.mainBody, vessel.latitude, vessel.longitude);
+        }
+
         public void StartUploadCurrentVehicle() {
             StartCoroutine(UploadCurrentVehicleCoroutine());
         }
 
         public void StartDownloadAbandonedVehicles() {
             StartCoroutine(DownloadAbandonedVehiclesCoroutine());
+        }
+
+        public void StartDownloadFor(CelestialBody body) {
+            StartCoroutine(DownloadForBodyCoroutine(body));
         }
 
         public void StartVoteOnVessel(Vessel vessel, bool upvote, Action onSuccess, Action<string> onFailure) {
@@ -114,92 +138,54 @@ namespace Kessleract {
         }
 
         private IEnumerator DownloadAbandonedVehiclesCoroutine() {
-            Log.Info("Downloading abandoned vehicles");
-
-            var loadedVessels = 0;
-            string failure = null;
-            var startDownloadIndex = downloadIndex;
-            var numBodies = FlightGlobals.Bodies.Count;
-
-            for (var requestCount = 0;
-                requestCount < MAX_REQUESTS_PER_INTERVAL &&
-                    downloadIndex < startDownloadIndex + numBodies;
-                downloadIndex++
-            ) {
-                var bodyIndex = downloadIndex % numBodies;
-                var body = FlightGlobals.Bodies[bodyIndex];
-
-                Log.Info($"Downloading abandoned vessels for body {body.name} ({body.flightGlobalsIndex})");
-
-                // Include all vessels, not just the same body, important if the downloaded orbit happens
-                // to actually drop into the sphere of influence of another body
-                List<AbandonedVessel> abandonedVessels = ExistingAbandonedVesselHashes();
-                int bodyAbandonedVesselsCount = abandonedVessels.Count(v => v.vessel.mainBody == body);
-                List<int> abandonedVesselsHashes = abandonedVessels.Select(v => v.hash).ToList();
-
-                var take = KessleractConfig.Instance.MaxAbandonedVehiclesPerBody - bodyAbandonedVesselsCount;
-
-                if (take <= 0) {
-                    Log.Info($"Skipping download for body {body.name} ({body.flightGlobalsIndex}) because we already have {bodyAbandonedVesselsCount} abandoned vessels and the max is {KessleractConfig.Instance.MaxAbandonedVehiclesPerBody}");
-                    continue;
-                }
-
-                var allowableParts = PartLoader.LoadedPartsList
-                    .Where(part => part.amountAvailable > 0)
-                    .Select(part => part.name)
-                    .ToList();
-
-                var requestBody = new Pb.DownloadRequest {
-                    BodySpec = ToProtobuf.To(body),
-                    Take = take,
-                };
-
-                requestBody.ExcludedHashes.AddRange(abandonedVesselsHashes);
-                requestBody.AllowableParts.AddRange(allowableParts);
-
-                yield return Request.DownloadVesselCoroutine(
-                    requestBody,
-                    downloadResponse => {
-                        foreach (var uniqueVessel in downloadResponse.Vessels) {
-                            if (LoadProtoVesselFromSpec(uniqueVessel, body, true)) {
-                                loadedVessels++;
-                            }
-                        }
-                    },
-                    downloadFailure => failure = downloadFailure
-                );
-
-                requestCount++;
+            downloadTargets.MoveNext();
+            var target = downloadTargets.Current;
+            if (target != null) {
+                yield return DownloadCoroutine(target);
             }
-
-            LastDownload = failure == null ? (DownloadStatus)new DownloadStatus.Succeeded(loadedVessels) : new DownloadStatus.Failed(failure);
         }
 
-        class AbandonedVessel {
-            public Vessel vessel;
-            public int hash;
+        private IEnumerator DownloadForBodyCoroutine(CelestialBody body) {
+            IsDownloadingForBody = true;
+            foreach (var target in DownloadTarget.MissingFor(body)) {
+                yield return DownloadCoroutine(target);
+                yield return new WaitForSeconds((float)KessleractConfig.Instance.DownloadIntervalSeconds);
+            }
+            IsDownloadingForBody = false;
         }
 
-        private static List<AbandonedVessel> ExistingAbandonedVesselHashes() {
-            List<AbandonedVessel> abandonedVesselsHashes = new List<AbandonedVessel>();
-            foreach (var vessel in FlightGlobals.Vessels) {
-                var hash = Naming.GetVesselHash(vessel);
-                if (hash != -1) {
-                    abandonedVesselsHashes.Add(
-                        new AbandonedVessel {
-                            vessel = vessel,
-                            hash = hash
-                        }
-                    );
-                }
+        private IEnumerator DownloadCoroutine(DownloadTarget target) {
+            Log.Info($"Downloading {target}");
+            yield return Request.DownloadVesselCoroutine(
+                CreateDownloadRequest(target),
+                response => LastDownload = new DownloadStatus.Succeeded(
+                    response.Vessels.Count(vessel => LoadProtoVesselFromSpec(vessel, target.Body))
+                ),
+                failure => LastDownload = new DownloadStatus.Failed(failure)
+            );
+        }
+
+        private static Pb.DownloadRequest CreateDownloadRequest(DownloadTarget target) {
+            var request = new Pb.DownloadRequest {
+                BodySpec = ToProtobuf.To(target.Body),
+                Take = target.MissingVessels
+            };
+            if (target.Landed) {
+                request.Landed = new Pb.Landed { TerrainDetail = TerrainDetail.Of(target.Body) };
             }
-            return abandonedVesselsHashes;
+            else {
+                request.Orbiting = new Pb.Orbiting();
+            }
+            // Include all vessels, not just the same body, important if the downloaded orbit happens
+            // to actually drop into the sphere of influence of another body
+            request.ExcludedHashes.AddRange(FlightGlobals.Vessels.Select(Naming.GetVesselHash).Where(hash => hash != -1));
+            request.AllowableParts.AddRange(PartLoader.LoadedPartsList.Where(part => part.amountAvailable > 0).Select(part => part.name));
+            return request;
         }
 
         public bool LoadProtoVesselFromSpec(
                 Pb.UniqueVesselSpec uniqueVessel,
-                CelestialBody body,
-                bool safetyChecks
+                CelestialBody body
             ) {
             var vesselSpec = uniqueVessel.Vessel;
 
@@ -207,13 +193,48 @@ namespace Kessleract {
                 return false;
             }
 
-            var orbit = protoVessel.orbitSnapShot.Load();
-            var relativePos = orbit.getRelativePositionAtUT(Planetarium.GetUniversalTime());
-
-            if (safetyChecks && !OrbitSafetyCheck(uniqueVessel, body, relativePos)) {
+            if (!SafetyCheck(uniqueVessel, body, protoVessel)) {
                 return false;
             }
 
+            var location = protoVessel.landed
+                ? $"latitude: {protoVessel.latitude}, longitude: {protoVessel.longitude}, altitude: {protoVessel.altitude}"
+                : $"orbit: {OrbitSnapshotToString(protoVessel.orbitSnapShot)}";
+            Log.Info($"Loading abandoned vessel {uniqueVessel.Hash} into the game on {body.name}, {location}");
+            LoadIntoGame(protoVessel);
+            return true;
+        }
+
+        private static bool SafetyCheck(Pb.UniqueVesselSpec uniqueVessel, CelestialBody body, ProtoVessel protoVessel) {
+            return protoVessel.landed
+                ? LandingSafetyCheck(uniqueVessel, body)
+                : OrbitSafetyCheck(uniqueVessel, body, protoVessel.orbitSnapShot.Load().getRelativePositionAtUT(Planetarium.GetUniversalTime()));
+        }
+
+        private static bool LandingSafetyCheck(Pb.UniqueVesselSpec uniqueVessel, CelestialBody body) {
+            var problem = LandingProblem(uniqueVessel.Vessel.LandedSpec, body);
+            if (problem != null) {
+                Log.Info($"Not loading abandoned vessel {uniqueVessel.Hash} because {problem}");
+            }
+            return problem == null;
+        }
+
+        private static string LandingProblem(Pb.LandedSpec landedSpec, CelestialBody body) {
+            var location = FromProtobuf.From(landedSpec, body);
+            var heightDifference = Math.Abs(location.TerrainHeight - landedSpec.TerrainHeight);
+            if (heightDifference > MAX_TERRAIN_HEIGHT_DIFFERENCE_METERS) {
+                return $"the terrain height differs by {heightDifference:F2} m";
+            }
+            if (location.IsNearLaunchSite()) {
+                return "it is too close to a launch site";
+            }
+            var closeVessel = FlightGlobals.Vessels.FirstOrDefault(vessel =>
+                vessel.LandedOrSplashed && vessel.mainBody == body && location.DistanceTo(LocationOf(vessel)) < MIN_VESSEL_DISTANCE_METERS
+            );
+            return closeVessel == null ? null : $"it is too close to another vessel ({closeVessel.vesselName})";
+        }
+
+        private static void LoadIntoGame(ProtoVessel protoVessel) {
             if (KessleractConfig.Instance.DiscoveryModeEnabled) {
                 protoVessel.discoveryInfo = ProtoVessel.CreateDiscoveryNode(
                     DiscoveryLevels.Presence,
@@ -223,10 +244,7 @@ namespace Kessleract {
                 );
             }
 
-            Log.Info($"Loading abandoned vessel {uniqueVessel.Hash} into the game, orbit: {OrbitSnapshotToString(protoVessel.orbitSnapShot)}");
-
             protoVessel.Load(HighLogic.CurrentGame.flightState);
-            return true;
         }
 
         private static bool OrbitSafetyCheck(Pb.UniqueVesselSpec uniqueVessel, CelestialBody body, Vector3d relativePos) {
@@ -241,7 +259,7 @@ namespace Kessleract {
 
                 var distance = (relativePos - vesselRelativePos).magnitude;
 
-                if (distance < 1000) {
+                if (distance < MIN_VESSEL_DISTANCE_METERS) {
                     Log.Info($"Not loading abandoned vessel {uniqueVessel.Hash} because it is too close to another vessel ({vessel.vesselName} - {distance}m)");
                     isSafeOrbit = false;
                     break;

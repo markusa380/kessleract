@@ -3,8 +3,29 @@ syntax = "proto3";
 package kessleract.pb;
 
 message VesselSpec {
-    OrbitSpec orbitSpec = 1;
+    oneof location {
+        OrbitSpec orbitSpec = 1;
+        LandedSpec landedSpec = 3;
+    }
     repeated PartSpec partSpecs = 2;
+}
+
+message LandedSpec {
+  double latitude = 1;
+  double longitude = 2;
+  // Calculated from the terrain generator, so equal for all players with the same terrain
+  double terrainHeight = 3;
+  // Of the vessel's root part above sea level. Only fits the ground of players with the same terrain detail
+  double altitude = 4;
+  // Relative to the rotating body
+  Quaternion rotation = 5;
+  TerrainDetail terrainDetail = 6;
+}
+
+// Determines the ground mesh of a body
+message TerrainDetail {
+  int32 minSubdivision = 1;
+  int32 maxSubdivision = 2;
 }
 
 message OrbitSpec {

@@ -6,6 +6,7 @@ import cats.effect.std.Random
 import cats.syntax.all._
 import io.github.markusa380.kessleractserver.model._
 import kessleract.pb.messages.BodySpec
+import kessleract.pb.messages.TerrainDetail
 import kessleract.pb.service._
 import org.http4s._
 import org.http4s.circe.CirceEntityDecoder._
@@ -62,7 +63,8 @@ case class Vessels(vesselRepo: VesselRepository, bodyRepo: BodyRepository):
             request.excludedHashes,
             request.take.max(0).min(maxDownloadTake),
             if (request.allowableParts.isEmpty) None
-            else request.allowableParts.some
+            else request.allowableParts.some,
+            landedOn = request.situation.landed.map(_.terrainDetail.getOrElse(TerrainDetail()))
           )
           uniqueVessels = vesselsWithVotes
             .map { case (hash, vessel, tally) =>

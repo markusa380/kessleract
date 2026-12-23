@@ -47,13 +47,19 @@ class VesselRepository(transactor: HikariTransactor[IO]) {
       bodyId: Int,
       excludedHashes: Seq[Int],
       take: Int,
-      allowablePartsOpt: Option[Seq[String]]
+      allowablePartsOpt: Option[Seq[String]],
+      landedOn: Option[TerrainDetail]
   ): IO[List[(Int, VesselSpec, Int)]] = {
     val exclusion = NonEmptySeq.fromSeq(excludedHashes).fold(fr0"")(neExcludedHashes => fr"AND NOT ${Fragments.in(fr"v.vessel_hash", neExcludedHashes)}")
     val partsFilter = allowablePartsOpt match {
       // For backwards compatibility, also allow vessels with NULL parts
       case Some(allowableParts) => fr"AND (parts IS NULL OR parts <@ ${allowableParts.toList}::text[])"
       case None                 => fr0""
+    }
+    val situationFilter = landedOn match {
+      case Some(detail) =>
+        fr"AND v.landed AND v.terrain_min_subdivision = ${detail.minSubdivision} AND v.terrain_max_subdivision = ${detail.maxSubdivision}"
+      case None => fr"AND NOT v.landed"
     }
     sql"""
         SELECT v.vessel_hash, v.vessel_spec, COALESCE(vv.tally, 0) AS tally
@@ -63,7 +69,7 @@ class VesselRepository(transactor: HikariTransactor[IO]) {
           FROM vessel_votes
           GROUP BY vessel_hash, body
         ) vv ON v.vessel_hash = vv.vessel_hash AND v.body_id = vv.body
-        WHERE v.body_id = $bodyId $exclusion $partsFilter
+        WHERE v.body_id = $bodyId $situationFilter $exclusion $partsFilter
         -- Weighted random sampling (Efraimidis-Spirakis): the chance to be drawn is proportional to the weight
         ORDER BY power(random(), 1.0 / GREATEST($baseWeight + $weightPerVote * COALESCE(vv.tally, 0), $minimumWeight)) DESC
         LIMIT $take
@@ -94,11 +100,19 @@ class VesselRepository(transactor: HikariTransactor[IO]) {
     val hash            = vesselHash(vessel)
     val parts           = vessel.partSpecs.map(_.name).toList
     val vesselSpecBytes = vessel.toByteArray
+    val landed          = vessel.location.isLandedSpec
+    val terrainDetail   = vessel.location.landedSpec.flatMap(_.terrainDetail)
+    val minSubdivision  = terrainDetail.map(_.minSubdivision)
+    val maxSubdivision  = terrainDetail.map(_.maxSubdivision)
     sql"""
-      INSERT INTO vessel (body_id, vessel_hash, vessel_spec, parts)
-      VALUES ($bodyId, $hash, $vesselSpecBytes, $parts)
+      INSERT INTO vessel (body_id, vessel_hash, vessel_spec, parts, landed, terrain_min_subdivision, terrain_max_subdivision)
+      VALUES ($bodyId, $hash, $vesselSpecBytes, $parts, $landed, $minSubdivision, $maxSubdivision)
       ON CONFLICT (body_id, vessel_hash)
-      DO UPDATE SET vessel_spec = EXCLUDED.vessel_spec
+      DO UPDATE SET
+        vessel_spec = EXCLUDED.vessel_spec,
+        landed = EXCLUDED.landed,
+        terrain_min_subdivision = EXCLUDED.terrain_min_subdivision,
+        terrain_max_subdivision = EXCLUDED.terrain_max_subdivision
     """.update.run.transact(transactor).void
   }
 }

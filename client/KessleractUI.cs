@@ -194,7 +194,7 @@ namespace Kessleract {
                 case UploadStatus.Failed failed:
                     return $"Last upload failed {Ago(failed.Time)}: {failed.Message}";
                 case UploadStatus.Skipped skipped:
-                    return $"Skipped upload {Ago(skipped.Time)}, situation {skipped.Situation} is not allowed";
+                    return $"Skipped upload {Ago(skipped.Time)}, {skipped.Reason}";
                 default:
                     throw new ArgumentOutOfRangeException(nameof(status));
             }
@@ -302,7 +302,9 @@ namespace Kessleract {
                 config.ServerUrl = TextRow("Server URL", config.ServerUrl);
                 config.UploadIntervalSeconds = DoubleRow("Upload Interval (seconds)", config.UploadIntervalSeconds);
                 config.DownloadIntervalSeconds = DoubleRow("Download Interval (seconds)", config.DownloadIntervalSeconds);
-                config.MaxAbandonedVehiclesPerBody = IntRow("Max Abandoned Vehicles Per Body", config.MaxAbandonedVehiclesPerBody);
+                config.MaxOrbitingVesselsPerBody = IntRow("Max Orbiting Vessels Per Body", config.MaxOrbitingVesselsPerBody);
+                config.DownloadLandedVesselsEnabled = ToggleRow("Download Landed Vessels", config.DownloadLandedVesselsEnabled);
+                config.MaxLandedVesselsPerBody = IntRow("Max Landed Vessels Per Body", config.MaxLandedVesselsPerBody);
             });
             Group("Discovery", () => {
                 config.DiscoveryModeEnabled = ToggleRow("Discovery Mode", config.DiscoveryModeEnabled);
@@ -334,9 +336,11 @@ namespace Kessleract {
             if (GUILayout.Button("Upload Active Vessel")) {
                 Client.Instance.StartUploadCurrentVehicle();
             }
+            GUI.enabled = !Client.Instance.IsDownloadingForBody;
             if (GUILayout.Button("Download Abandoned Vehicles")) {
-                Client.Instance.StartDownloadAbandonedVehicles();
+                Client.Instance.StartDownloadFor(FlightGlobals.currentMainBody);
             }
+            GUI.enabled = true;
             if (GUILayout.Button("Delete All Abandoned Vehicles")) {
                 var vesselsToDelete = new List<Vessel>();
                 foreach (var vessel in FlightGlobals.Vessels) {
@@ -349,20 +353,6 @@ namespace Kessleract {
                 foreach (var vessel in vesselsToDelete) {
                     vessel.Die();
                 }
-            }
-            if (GUILayout.Button("Debug Spawn Clone")) {
-                var protoVessel = FlightGlobals.ActiveVessel.BackupVessel();
-                var vesselSpec = ToProtobuf.To(protoVessel);
-                vesselSpec.OrbitSpec.Epoch = vesselSpec.OrbitSpec.Epoch + 0.01;
-                var uniqueVesselSpec = new Pb.UniqueVesselSpec() {
-                    Vessel = vesselSpec,
-                    Hash = 0
-                };
-                Client.Instance.LoadProtoVesselFromSpec(
-                    uniqueVesselSpec,
-                    FlightGlobals.ActiveVessel.mainBody,
-                    safetyChecks: false
-                );
             }
 
             GUILayout.EndVertical();

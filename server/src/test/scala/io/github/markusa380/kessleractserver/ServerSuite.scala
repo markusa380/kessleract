@@ -37,8 +37,10 @@ class ServerSuite extends CatsEffectSuite with TestContainerForEach {
     )
   )
 
-  def download(take: Int): Request[IO] =
-    Request[IO](Method.POST, uri"/download").withEntity(Json.obj("body" -> Json.fromInt(legacyBodyIndex), "take" -> Json.fromInt(take)))
+  def download(take: Int, situation: (String, Json)*): Request[IO] =
+    Request[IO](Method.POST, uri"/download").withEntity(
+      Json.obj((Seq("body" -> Json.fromInt(legacyBodyIndex), "take" -> Json.fromInt(take)) ++ situation): _*)
+    )
 
   test("an oversized request is answered with 413") {
     withApp { (app, _) =>
@@ -58,6 +60,28 @@ class ServerSuite extends CatsEffectSuite with TestContainerForEach {
         assertEquals(tooMany.vessels.size, maxDownloadTake)
         assertEquals(negative.status, Status.Ok)
         assert(noVessels.vessels.isEmpty)
+      }
+    }
+  }
+
+  test("a download returns landed vessels only if it asks for them, and orbiting ones by default") {
+    val landedVessel = vessel(1).copy(location = VesselSpec.Location.LandedSpec(LandedSpec(terrainDetail = Some(TerrainDetail(1, 10)))))
+    withApp { (app, vesselRepo) =>
+      val vessels = (request: Request[IO]) => app.run(request).flatMap(_.as[DownloadResponse]).map(_.vessels.flatMap(_.vessel).toList)
+      for {
+        _           <- vesselRepo.upsertVessel(legacyBodyIndex, landedVessel)
+        _           <- vesselRepo.upsertVessel(legacyBodyIndex, vessel(2))
+        unspecified <- vessels(download(10))
+        orbiting    <- vessels(download(10, "orbiting" -> Json.obj()))
+        landed      <- vessels(download(10, "landed" -> Json.obj("terrainDetail" -> Json.obj("minSubdivision" -> Json.fromInt(1), "maxSubdivision" -> Json.fromInt(10)))))
+        otherDetail <- vessels(download(10, "landed" -> Json.obj("terrainDetail" -> Json.obj("minSubdivision" -> Json.fromInt(1), "maxSubdivision" -> Json.fromInt(9)))))
+        noDetail    <- vessels(download(10, "landed" -> Json.obj()))
+      } yield {
+        assertEquals(unspecified, List(vessel(2)))
+        assertEquals(orbiting, List(vessel(2)))
+        assertEquals(landed, List(landedVessel))
+        assertEquals(otherDetail, List.empty)
+        assertEquals(noDetail, List.empty)
       }
     }
   }

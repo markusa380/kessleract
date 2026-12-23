@@ -17,10 +17,10 @@ namespace Kessleract {
         }
 
         public sealed class Skipped : UploadStatus {
-            public readonly Vessel.Situations Situation;
+            public readonly string Reason;
 
-            public Skipped(Vessel.Situations situation) {
-                Situation = situation;
+            public Skipped(string reason) {
+                Reason = reason;
             }
         }
     }

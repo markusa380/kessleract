@@ -22,6 +22,18 @@ message DownloadRequest {
     int32 take = 3;
     repeated string allowable_parts = 4;
     BodySpec body_spec = 5;
+    // Clients that do not set this can only load orbiting vessels
+    oneof situation {
+        Orbiting orbiting = 6;
+        Landed landed = 7;
+    }
+}
+
+message Orbiting {}
+
+message Landed {
+    // Only vessels that landed on the same ground mesh are returned
+    TerrainDetail terrain_detail = 1;
 }
 
 message DownloadResponse {

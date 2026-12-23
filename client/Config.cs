@@ -10,11 +10,13 @@ namespace Kessleract {
         public string ServerUrl { get; set; } = "https://kessleract.click";
         public double UploadIntervalSeconds { get; set; } = 60.0;
         public bool UploadEnabled { get; set; } = false;
-        public double DownloadIntervalSeconds { get; set; } = 60.0;
+        public double DownloadIntervalSeconds { get; set; } = 12.0;
         public bool DownloadEnabled { get; set; } = false;
         public bool DiscoveryModeEnabled { get; set; } = true;
         public RadarPreviewSettings RadarPreview { get; } = new RadarPreviewSettings();
-        public int MaxAbandonedVehiclesPerBody { get; set; } = 5;
+        public int MaxOrbitingVesselsPerBody { get; set; } = 5;
+        public int MaxLandedVesselsPerBody { get; set; } = 5;
+        public bool DownloadLandedVesselsEnabled { get; set; } = true;
         public int LifeTime { get; set; } = 100 * 24 * 60 * 60;
         public int MaxLifeTime { get; set; } = 100 * 24 * 60 * 60;
 
@@ -28,8 +30,9 @@ namespace Kessleract {
             if (node.HasValue("UploadEnabled")) {
                 UploadEnabled = bool.Parse(node.GetValue("UploadEnabled"));
             }
-            if (node.HasValue("DownloadIntervalSeconds")) {
-                DownloadIntervalSeconds = double.Parse(node.GetValue("DownloadIntervalSeconds"));
+            // Not saved as DownloadIntervalSeconds, as existing saves contain a value meant for several requests per interval
+            if (node.HasValue("DownloadRequestIntervalSeconds")) {
+                DownloadIntervalSeconds = double.Parse(node.GetValue("DownloadRequestIntervalSeconds"));
             }
             if (node.HasValue("DownloadEnabled")) {
                 DownloadEnabled = bool.Parse(node.GetValue("DownloadEnabled"));
@@ -38,8 +41,15 @@ namespace Kessleract {
                 DiscoveryModeEnabled = bool.Parse(node.GetValue("DiscoveryModeEnabled"));
             }
             RadarPreview.Load(node);
+            // Saved under the name from before landed vessels had their own limit
             if (node.HasValue("MaxAbandonedVehiclesPerBody")) {
-                MaxAbandonedVehiclesPerBody = int.Parse(node.GetValue("MaxAbandonedVehiclesPerBody"));
+                MaxOrbitingVesselsPerBody = int.Parse(node.GetValue("MaxAbandonedVehiclesPerBody"));
+            }
+            if (node.HasValue("DownloadLandedVesselsEnabled")) {
+                DownloadLandedVesselsEnabled = bool.Parse(node.GetValue("DownloadLandedVesselsEnabled"));
+            }
+            if (node.HasValue("MaxLandedVesselsPerBody")) {
+                MaxLandedVesselsPerBody = int.Parse(node.GetValue("MaxLandedVesselsPerBody"));
             }
             if (node.HasValue("LifeTime")) {
                 LifeTime = int.Parse(node.GetValue("LifeTime"));
@@ -53,11 +63,13 @@ namespace Kessleract {
             node.AddValue("ServerUrl", Base64Encode(ServerUrl));
             node.AddValue("UploadIntervalSeconds", UploadIntervalSeconds);
             node.AddValue("UploadEnabled", UploadEnabled);
-            node.AddValue("DownloadIntervalSeconds", DownloadIntervalSeconds);
+            node.AddValue("DownloadRequestIntervalSeconds", DownloadIntervalSeconds);
             node.AddValue("DownloadEnabled", DownloadEnabled);
             node.AddValue("DiscoveryModeEnabled", DiscoveryModeEnabled);
             RadarPreview.Save(node);
-            node.AddValue("MaxAbandonedVehiclesPerBody", MaxAbandonedVehiclesPerBody);
+            node.AddValue("MaxAbandonedVehiclesPerBody", MaxOrbitingVesselsPerBody);
+            node.AddValue("MaxLandedVesselsPerBody", MaxLandedVesselsPerBody);
+            node.AddValue("DownloadLandedVesselsEnabled", DownloadLandedVesselsEnabled);
             node.AddValue("LifeTime", LifeTime);
             node.AddValue("MaxLifeTime", MaxLifeTime);
         }

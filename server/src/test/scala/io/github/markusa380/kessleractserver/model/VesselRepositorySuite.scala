@@ -34,7 +34,8 @@ class VesselRepositorySuite extends CatsEffectSuite with TestContainerForEach {
           bodyId,
           excludedHashes = Seq.empty,
           take = 10,
-          allowablePartsOpt = None
+          allowablePartsOpt = None,
+          landedOn = None
         )
         _ = assert(
           r1 == List((hash, testVessel, 0)),
@@ -44,14 +45,16 @@ class VesselRepositorySuite extends CatsEffectSuite with TestContainerForEach {
           bodyId,
           excludedHashes = Seq(hash),
           take = 1,
-          allowablePartsOpt = None
+          allowablePartsOpt = None,
+          landedOn = None
         )
         _ = assert(r2.isEmpty, "Should not return the excluded vessel")
         r3 <- repo.getVesselsWithVotes(
           bodyId,
           excludedHashes = Seq.empty,
           take = 10,
-          allowablePartsOpt = Some(Seq("part1", "part2", "part3", "part4"))
+          allowablePartsOpt = Some(Seq("part1", "part2", "part3", "part4")),
+          landedOn = None
         )
         _ = assert(
           r3 == List((hash, testVessel, 0)),
@@ -61,7 +64,8 @@ class VesselRepositorySuite extends CatsEffectSuite with TestContainerForEach {
           bodyId,
           excludedHashes = Seq.empty,
           take = 10,
-          allowablePartsOpt = Some(Seq("part1", "part2"))
+          allowablePartsOpt = Some(Seq("part1", "part2")),
+          landedOn = None
         )
         _ = assert(
           r4.isEmpty,
@@ -86,7 +90,8 @@ class VesselRepositorySuite extends CatsEffectSuite with TestContainerForEach {
           bodyId,
           excludedHashes = Seq.empty,
           take = 10,
-          allowablePartsOpt = None
+          allowablePartsOpt = None,
+          landedOn = None
         )
         _ = assert(
           r5 == List((hash, testVessel, 1)),
@@ -95,7 +100,7 @@ class VesselRepositorySuite extends CatsEffectSuite with TestContainerForEach {
 
         vesselSlightlyModified = testVessel.copy(
           partSpecs = testVessel.partSpecs.map(spec => spec.copy(position = spec.position.map(p => p.copy(x = p.x + 0.1f)))),
-          orbitSpec = testVessel.orbitSpec.map(_.copy(semiMajorAxis = 20000.0))
+          location = VesselSpec.Location.OrbitSpec(testOrbit.copy(semiMajorAxis = 20000.0))
         )
 
         _ <- repo.upsertVessel(bodyId, vesselSlightlyModified)
@@ -103,7 +108,8 @@ class VesselRepositorySuite extends CatsEffectSuite with TestContainerForEach {
           bodyId,
           excludedHashes = Seq.empty,
           take = 10,
-          allowablePartsOpt = None
+          allowablePartsOpt = None,
+          landedOn = None
         )
         _ = assert(
           r6 == List((hash, vesselSlightlyModified, 1)),
@@ -118,7 +124,8 @@ class VesselRepositorySuite extends CatsEffectSuite with TestContainerForEach {
           bodyId + 1,
           excludedHashes = Seq.empty,
           take = 10,
-          allowablePartsOpt = None
+          allowablePartsOpt = None,
+          landedOn = None
         )
         _ = assert(
           r7 == List((hash, testVessel, 0)),
@@ -142,7 +149,8 @@ class VesselRepositorySuite extends CatsEffectSuite with TestContainerForEach {
           bodyId,
           excludedHashes = Seq.empty,
           take = 10,
-          allowablePartsOpt = None
+          allowablePartsOpt = None,
+          landedOn = None
         )
         _ = assert(
           r8.sortBy(_._1) == List(
@@ -160,7 +168,7 @@ class VesselRepositorySuite extends CatsEffectSuite with TestContainerForEach {
     val unvotedVessel  = testVessel.copy(partSpecs = testVessel.partSpecs.take(2))
     val upvotedHash    = vesselHash(testVessel)
     val unvotedHash    = vesselHash(unvotedVessel)
-    val drawSingleHash = (repo: VesselRepository) => repo.getVesselsWithVotes(bodyId, excludedHashes = Seq.empty, take = 1, allowablePartsOpt = None).map(_.map(_._1))
+    val drawSingleHash = (repo: VesselRepository) => repo.getVesselsWithVotes(bodyId, excludedHashes = Seq.empty, take = 1, allowablePartsOpt = None, landedOn = None).map(_.map(_._1))
     withRepo { repo =>
       for {
         _     <- repo.upsertVessel(bodyId, testVessel)
@@ -174,18 +182,40 @@ class VesselRepositorySuite extends CatsEffectSuite with TestContainerForEach {
     }
   }
 
+  test("orbiting and landed vessels are requested separately") {
+    val bodyId       = 42
+    val detail       = TerrainDetail(minSubdivision = 1, maxSubdivision = 10)
+    val landedVessel = testVessel.copy(location = VesselSpec.Location.LandedSpec(LandedSpec(latitude = 1.0, longitude = 2.0, terrainDetail = Some(detail))))
+    val find         = (repo: VesselRepository, landedOn: Option[TerrainDetail]) => repo.getVesselsWithVotes(bodyId, excludedHashes = Seq.empty, take = 10, allowablePartsOpt = None, landedOn = landedOn).map(_.map(_._2))
+    withRepo { repo =>
+      for {
+        _                  <- repo.upsertVessel(bodyId, testVessel)
+        orbiting           <- find(repo, None)
+        landed             <- find(repo, Some(detail))
+        _                  <- repo.upsertVessel(bodyId, landedVessel)
+        orbitingAfterwards <- find(repo, None)
+        landedAfterwards   <- find(repo, Some(detail))
+      } yield {
+        assertEquals(orbiting, List(testVessel))
+        assertEquals(landed, List.empty)
+        assertEquals(orbitingAfterwards, List.empty)
+        assertEquals(landedAfterwards, List(landedVessel))
+      }
+    }
+  }
+
+  val testOrbit = OrbitSpec(
+    semiMajorAxis = 10000.0,
+    eccentricity = 0.1,
+    inclination = 45.0,
+    argumentOfPeriapsis = 120.0,
+    longitudeOfAscendingNode = 80.0,
+    meanAnomalyAtEpoch = 30.0,
+    epoch = 123456.0
+  )
+
   val testVessel = VesselSpec(
-    orbitSpec = Some(
-      OrbitSpec(
-        semiMajorAxis = 10000.0,
-        eccentricity = 0.1,
-        inclination = 45.0,
-        argumentOfPeriapsis = 120.0,
-        longitudeOfAscendingNode = 80.0,
-        meanAnomalyAtEpoch = 30.0,
-        epoch = 123456.0
-      )
-    ),
+    location = VesselSpec.Location.OrbitSpec(testOrbit),
     partSpecs = Seq(
       PartSpec(
         name = "part1",
