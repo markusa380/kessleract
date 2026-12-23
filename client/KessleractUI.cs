@@ -327,6 +327,20 @@ namespace Kessleract {
             GUI.DragWindow();
         }
 
+        private static void DownloadButton(CelestialBody downloadingBody) {
+            var currentBody = FlightGlobals.currentMainBody;
+            var isDownloading = downloadingBody != null;
+            var label = isDownloading
+                ? $"Downloading Abandoned Vehicles For {downloadingBody.displayName.LocalizeRemoveGender()}"
+                : $"Download Abandoned Vehicles For {currentBody.displayName.LocalizeRemoveGender()}";
+
+            GUI.enabled = !isDownloading;
+            if (GUILayout.Button(label)) {
+                Client.Instance.StartDownloadFor(currentBody);
+            }
+            GUI.enabled = true;
+        }
+
         private void DebugMenuWindowFunction(int windowID) {
             GUILayout.BeginVertical();
             if (CloseButton()) {
@@ -336,11 +350,7 @@ namespace Kessleract {
             if (GUILayout.Button("Upload Active Vessel")) {
                 Client.Instance.StartUploadCurrentVehicle();
             }
-            GUI.enabled = !Client.Instance.IsDownloadingForBody;
-            if (GUILayout.Button("Download Abandoned Vehicles")) {
-                Client.Instance.StartDownloadFor(FlightGlobals.currentMainBody);
-            }
-            GUI.enabled = true;
+            DownloadButton(Client.Instance.DownloadingBody);
             if (GUILayout.Button("Delete All Abandoned Vehicles")) {
                 var vesselsToDelete = new List<Vessel>();
                 foreach (var vessel in FlightGlobals.Vessels) {

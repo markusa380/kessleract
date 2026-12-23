@@ -30,7 +30,7 @@ namespace Kessleract {
         double timeToUpload = 10.0;
         double timeToDownload = 10.0;
         private readonly IEnumerator<DownloadTarget> downloadTargets = DownloadTarget.Cycle();
-        public bool IsDownloadingForBody { get; private set; }
+        public CelestialBody DownloadingBody { get; private set; }
 
         public void Update() {
             timeToUpload -= Time.deltaTime;
@@ -52,7 +52,7 @@ namespace Kessleract {
                 }
             }
 
-            if (KessleractConfig.Instance.DownloadEnabled && !IsDownloadingForBody) {
+            if (KessleractConfig.Instance.DownloadEnabled && DownloadingBody == null) {
                 if (timeToDownload <= 0.0) {
                     timeToDownload = KessleractConfig.Instance.DownloadIntervalSeconds;
                     StartDownloadAbandonedVehicles();
@@ -146,12 +146,12 @@ namespace Kessleract {
         }
 
         private IEnumerator DownloadForBodyCoroutine(CelestialBody body) {
-            IsDownloadingForBody = true;
+            DownloadingBody = body;
             foreach (var target in DownloadTarget.MissingFor(body)) {
                 yield return DownloadCoroutine(target);
                 yield return new WaitForSeconds((float)KessleractConfig.Instance.DownloadIntervalSeconds);
             }
-            IsDownloadingForBody = false;
+            DownloadingBody = null;
         }
 
         private IEnumerator DownloadCoroutine(DownloadTarget target) {
