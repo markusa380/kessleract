@@ -11,6 +11,12 @@ namespace Kessleract {
             return vessel.FindVesselModuleImplementing<KessleractVessel>();
         }
 
+        public static string VesselName(int hash) {
+            var value = unchecked((uint)hash);
+            var letters = value / 1000 % (26 * 26);
+            return $"Derelict {(char)('A' + letters / 26)}{(char)('A' + letters % 26)}-{value % 1000:000}";
+        }
+
         public static void LoadAbandoned(ProtoVessel protoVessel, int hash) {
             protoVessel.Load(HighLogic.CurrentGame.flightState);
             Of(protoVessel.vesselRef).Hash = hash;

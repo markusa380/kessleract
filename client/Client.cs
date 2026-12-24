@@ -166,7 +166,7 @@ namespace Kessleract {
             ) {
             var vesselSpec = uniqueVessel.Vessel;
 
-            if (!FromProtobuf.From(vesselSpec, body, out var protoVessel)) {
+            if (!FromProtobuf.From(vesselSpec, body, KessleractVessel.VesselName(uniqueVessel.Hash), out var protoVessel)) {
                 return false;
             }
 
@@ -215,7 +215,7 @@ namespace Kessleract {
         private static void LoadIntoGame(ProtoVessel protoVessel, int hash) {
             if (KessleractConfig.Instance.DiscoveryModeEnabled) {
                 protoVessel.discoveryInfo = ProtoVessel.CreateDiscoveryNode(
-                    DiscoveryLevels.Presence,
+                    DiscoveryLevels.Presence | DiscoveryLevels.Name,
                     UntrackedObjectClass.A,
                     KessleractConfig.Instance.LifeTime,
                     KessleractConfig.Instance.MaxLifeTime

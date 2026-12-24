@@ -29,7 +29,7 @@ namespace Kessleract {
 
         public override void OnUpgrade(ConfigNode vessel, LoadContext loadContext, ConfigNode parentNode) {
             TryParseHash(vessel.GetValue("name"), out var hash);
-            vessel.SetValue("name", FromProtobuf.AbandonedVesselName);
+            vessel.SetValue("name", KessleractVessel.VesselName(hash));
             if (!IsOwned(vessel)) {
                 vessel.GetNode("VESSELMODULES").AddNode(nameof(KessleractVessel)).AddValue(KessleractVessel.HashKey, hash);
             }

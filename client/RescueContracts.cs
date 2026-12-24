@@ -49,7 +49,7 @@ namespace Kessleract {
         }
 
         private static bool ReplacePod(Vessel pod, ProtoCrewMember kerbal, Pb.UniqueVesselSpec uniqueVessel) {
-            if (!FromProtobuf.From(uniqueVessel.Vessel, pod.mainBody, out var wreck)) {
+            if (!FromProtobuf.From(uniqueVessel.Vessel, pod.mainBody, pod.vesselName, out var wreck)) {
                 return false;
             }
 
@@ -66,7 +66,6 @@ namespace Kessleract {
         }
 
         private static void TakeIdentity(ProtoVessel wreck, ProtoVessel pod) {
-            wreck.vesselName = pod.vesselName;
             wreck.vesselType = pod.vesselType;
             wreck.orbitSnapShot = pod.orbitSnapShot;
             wreck.discoveryInfo = pod.discoveryInfo;

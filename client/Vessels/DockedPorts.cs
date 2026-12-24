@@ -4,11 +4,19 @@ namespace Kessleract {
     // KSP needs the docking state of both ports to treat them as properly docked
     public static class DockedPorts {
         public static void Restore(ProtoVessel vessel) {
-            foreach (var port in vessel.protoPartSnapshots.Where(part => IsDockedToParent(part, vessel))) {
-                var parentPort = ParentOf(port, vessel);
-                SetDocked(port, "Docked (docker)", parentPort, port);
-                SetDocked(parentPort, "Docked (dockee)", port, vessel.protoPartSnapshots[vessel.rootIndex]);
+            var root = vessel.protoPartSnapshots[vessel.rootIndex];
+            var dockedPorts = vessel.protoPartSnapshots
+                .Where(part => IsDockedToParent(part, vessel))
+                .Select((port, index) => new { Port = port, ParentPort = ParentOf(port, vessel), VesselName = DockedVesselName(vessel, index) });
+
+            foreach (var docked in dockedPorts) {
+                SetDocked(docked.Port, "Docked (docker)", docked.ParentPort, docked.Port, docked.VesselName);
+                SetDocked(docked.ParentPort, "Docked (dockee)", docked.Port, root, vessel.vesselName);
             }
+        }
+
+        private static string DockedVesselName(ProtoVessel vessel, int index) {
+            return $"{vessel.vesselName}-{(char)('A' + index % 26)}";
         }
 
         private static bool IsDockedToParent(ProtoPartSnapshot part, ProtoVessel vessel) {
@@ -36,14 +44,14 @@ namespace Kessleract {
             return part.FindModule(nameof(ModuleDockingNode));
         }
 
-        private static void SetDocked(ProtoPartSnapshot port, string state, ProtoPartSnapshot otherPort, ProtoPartSnapshot rootAfterUndocking) {
+        private static void SetDocked(ProtoPartSnapshot port, string state, ProtoPartSnapshot otherPort, ProtoPartSnapshot rootAfterUndocking, string nameAfterUndocking) {
             var values = DockingModuleOf(port).moduleValues;
             values.SetValue("state", state);
             values.SetValue("dockUId", otherPort.flightID);
             values.SetValue("dockNodeIdx", otherPort.modules.IndexOf(DockingModuleOf(otherPort)));
 
             var vesselAfterUndocking = new DockedVesselInfo {
-                name = FromProtobuf.AbandonedVesselName,
+                name = nameAfterUndocking,
                 vesselType = VesselType.Unknown,
                 rootPartUId = rootAfterUndocking.flightID
             };
