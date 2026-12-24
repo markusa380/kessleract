@@ -48,7 +48,8 @@ class VesselRepository(transactor: HikariTransactor[IO]) {
       excludedHashes: Seq[Int],
       take: Int,
       allowablePartsOpt: Option[Seq[String]],
-      landedOn: Option[TerrainDetail]
+      landedOn: Option[TerrainDetail],
+      requiredAnyParts: Seq[String] = Seq.empty
   ): IO[List[(Int, VesselSpec, Int)]] = {
     val exclusion = NonEmptySeq.fromSeq(excludedHashes).fold(fr0"")(neExcludedHashes => fr"AND NOT ${Fragments.in(fr"v.vessel_hash", neExcludedHashes)}")
     val partsFilter = allowablePartsOpt match {
@@ -56,6 +57,7 @@ class VesselRepository(transactor: HikariTransactor[IO]) {
       case Some(allowableParts) => fr"AND (parts IS NULL OR parts <@ ${allowableParts.toList}::text[])"
       case None                 => fr0""
     }
+    val requiredPartsFilter = if requiredAnyParts.isEmpty then fr0"" else fr"AND parts && ${requiredAnyParts.toList}::text[]"
     val situationFilter = landedOn match {
       case Some(detail) =>
         fr"AND v.landed AND v.terrain_min_subdivision = ${detail.minSubdivision} AND v.terrain_max_subdivision = ${detail.maxSubdivision}"
@@ -69,7 +71,7 @@ class VesselRepository(transactor: HikariTransactor[IO]) {
           FROM vessel_votes
           GROUP BY vessel_hash, body
         ) vv ON v.vessel_hash = vv.vessel_hash AND v.body_id = vv.body
-        WHERE v.body_id = $bodyId $situationFilter $exclusion $partsFilter
+        WHERE v.body_id = $bodyId $situationFilter $exclusion $partsFilter $requiredPartsFilter
         -- Weighted random sampling (Efraimidis-Spirakis): the chance to be drawn is proportional to the weight
         ORDER BY power(random(), 1.0 / GREATEST($baseWeight + $weightPerVote * COALESCE(vv.tally, 0), $minimumWeight)) DESC
         LIMIT $take

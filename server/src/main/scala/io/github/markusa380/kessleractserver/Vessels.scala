@@ -64,7 +64,8 @@ case class Vessels(vesselRepo: VesselRepository, bodyRepo: BodyRepository):
             request.take.max(0).min(maxDownloadTake),
             if (request.allowableParts.isEmpty) None
             else request.allowableParts.some,
-            landedOn = request.situation.landed.map(_.terrainDetail.getOrElse(TerrainDetail()))
+            landedOn = request.situation.landed.map(_.terrainDetail.getOrElse(TerrainDetail())),
+            requiredAnyParts = request.requiredAnyParts
           )
           uniqueVessels = vesselsWithVotes
             .map { case (hash, vessel, tally) =>

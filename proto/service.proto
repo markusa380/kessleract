@@ -27,6 +27,8 @@ message DownloadRequest {
         Orbiting orbiting = 6;
         Landed landed = 7;
     }
+    // If not empty, only vessels with at least one of these parts are returned
+    repeated string required_any_parts = 8;
 }
 
 message Orbiting {}
