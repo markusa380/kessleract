@@ -1,7 +1,7 @@
 using System.Linq;
 
 namespace Kessleract {
-    // KSP only undocks ports that know which port they are docked to
+    // KSP needs the docking state of both ports to treat them as properly docked
     public static class DockedPorts {
         public static void Restore(ProtoVessel vessel) {
             foreach (var port in vessel.protoPartSnapshots.Where(part => IsDockedToParent(part, vessel))) {
