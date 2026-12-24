@@ -16,7 +16,7 @@ namespace Kessleract {
         private int Limit => Landed ? KessleractConfig.Instance.MaxLandedVesselsPerBody : KessleractConfig.Instance.MaxOrbitingVesselsPerBody;
 
         private bool IsExisting(Vessel vessel) {
-            return Naming.GetVesselHash(vessel) != -1 && vessel.mainBody == Body && vessel.LandedOrSplashed == Landed;
+            return KessleractVessel.Of(vessel).IsAbandoned && vessel.mainBody == Body && vessel.LandedOrSplashed == Landed;
         }
 
         public override string ToString() {

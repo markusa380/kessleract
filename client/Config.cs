@@ -1,5 +1,5 @@
 namespace Kessleract {
-    [KSPScenario(ScenarioCreationOptions.AddToAllGames, GameScenes.FLIGHT, GameScenes.TRACKSTATION)]
+    [KSPScenario(ScenarioCreationOptions.AddToAllGames, GameScenes.FLIGHT, GameScenes.TRACKSTATION, GameScenes.SPACECENTER)]
     public class KessleractConfig : ScenarioModule {
         public static KessleractConfig Instance { get; private set; }
 
@@ -12,6 +12,7 @@ namespace Kessleract {
         public bool UploadEnabled { get; set; } = false;
         public double DownloadIntervalSeconds { get; set; } = 12.0;
         public bool DownloadEnabled { get; set; } = false;
+        public bool DownloadForRescueContractsEnabled { get; set; } = false;
         public bool DiscoveryModeEnabled { get; set; } = true;
         public RadarPreviewSettings RadarPreview { get; } = new RadarPreviewSettings();
         public int MaxOrbitingVesselsPerBody { get; set; } = 5;
@@ -36,6 +37,9 @@ namespace Kessleract {
             }
             if (node.HasValue("DownloadEnabled")) {
                 DownloadEnabled = bool.Parse(node.GetValue("DownloadEnabled"));
+            }
+            if (node.HasValue("DownloadForRescueContractsEnabled")) {
+                DownloadForRescueContractsEnabled = bool.Parse(node.GetValue("DownloadForRescueContractsEnabled"));
             }
             if (node.HasValue("DiscoveryModeEnabled")) {
                 DiscoveryModeEnabled = bool.Parse(node.GetValue("DiscoveryModeEnabled"));
@@ -65,6 +69,7 @@ namespace Kessleract {
             node.AddValue("UploadEnabled", UploadEnabled);
             node.AddValue("DownloadRequestIntervalSeconds", DownloadIntervalSeconds);
             node.AddValue("DownloadEnabled", DownloadEnabled);
+            node.AddValue("DownloadForRescueContractsEnabled", DownloadForRescueContractsEnabled);
             node.AddValue("DiscoveryModeEnabled", DiscoveryModeEnabled);
             RadarPreview.Save(node);
             node.AddValue("MaxAbandonedVehiclesPerBody", MaxOrbitingVesselsPerBody);

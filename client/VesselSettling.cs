@@ -21,7 +21,7 @@ namespace Kessleract {
         }
 
         private void OnVesselGoOffRails(Vessel vessel) {
-            if (Naming.GetVesselHash(vessel) == -1 || !vessel.Landed || vessel == FlightGlobals.ActiveVessel) {
+            if (!KessleractVessel.Of(vessel).IsAbandoned || !vessel.Landed || vessel == FlightGlobals.ActiveVessel) {
                 return;
             }
 

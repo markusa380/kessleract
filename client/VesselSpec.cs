@@ -6,6 +6,8 @@ using System.Linq;
 
 namespace Kessleract {
     public class FromProtobuf {
+        public const string AbandonedVesselName = "Abandoned Vessel";
+
         public static Quaternion From(
             Pb.Quaternion protoQuat
         ) {
@@ -72,7 +74,7 @@ namespace Kessleract {
             vessel.PQSmaxLevel = landedSpec.TerrainDetail.MaxSubdivision;
         }
 
-        public static bool From(Pb.VesselSpec vesselSpec, CelestialBody body, int hash, out ProtoVessel vessel) {
+        public static bool From(Pb.VesselSpec vesselSpec, CelestialBody body, out ProtoVessel vessel) {
             // GetUniqueFlightID only avoids IDs already in the flight state, not those just minted for this vessel
             var protoParts = vesselSpec.PartSpecs
                 .Zip(UniqueFlightIds(HighLogic.CurrentGame.flightState).Distinct(), (partSpec, flightId) => From(partSpec, flightId))
@@ -82,7 +84,7 @@ namespace Kessleract {
             var orbit = isLanded ? From(vesselSpec.LandedSpec, body).ToOrbit() : From(vesselSpec.OrbitSpec, body);
 
             ConfigNode vesselNode = ProtoVessel.CreateVesselNode(
-              Naming.ABANDONED_VESSEL_PREFIX + hash.ToString(),
+              AbandonedVesselName,
               VesselType.Unknown,
               orbit,
               0,
@@ -114,6 +116,8 @@ namespace Kessleract {
 
                 SetVariant(partSnapshot, partSpec.ModuleVariantName, availablePart);
             }
+
+            DockedPorts.Restore(vessel);
 
             vessel.actionGroups.SetValue(nameof(KSPActionGroup.Brakes), "True, 0", createIfNotFound: true);
 
