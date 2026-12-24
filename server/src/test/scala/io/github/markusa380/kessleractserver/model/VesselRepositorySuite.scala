@@ -204,6 +204,23 @@ class VesselRepositorySuite extends CatsEffectSuite with TestContainerForEach {
     }
   }
 
+  test("only vessels with at least one of the required parts are returned") {
+    val bodyId = 42
+    val find   = (repo: VesselRepository, requiredAnyParts: Seq[String]) => repo.getVesselsWithVotes(bodyId, excludedHashes = Seq.empty, take = 10, allowablePartsOpt = None, landedOn = None, requiredAnyParts = requiredAnyParts).map(_.map(_._2))
+    withRepo { repo =>
+      for {
+        _            <- repo.upsertVessel(bodyId, testVessel)
+        noneRequired <- find(repo, Seq.empty)
+        oneIncluded  <- find(repo, Seq("part2", "part4"))
+        noneIncluded <- find(repo, Seq("part4"))
+      } yield {
+        assertEquals(noneRequired, List(testVessel))
+        assertEquals(oneIncluded, List(testVessel))
+        assertEquals(noneIncluded, List.empty)
+      }
+    }
+  }
+
   val testOrbit = OrbitSpec(
     semiMajorAxis = 10000.0,
     eccentricity = 0.1,
