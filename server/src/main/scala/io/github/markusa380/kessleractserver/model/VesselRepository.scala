@@ -83,7 +83,7 @@ class VesselRepository(transactor: HikariTransactor[IO]) {
   }
 
   // Get the total count of vessels
-  def getVehicleCount: IO[Int] = {
+  def getVesselCount: IO[Int] = {
     sql"SELECT COUNT(*) FROM vessel".query[Int].unique.transact(transactor)
   }
 

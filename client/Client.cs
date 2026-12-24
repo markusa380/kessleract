@@ -36,7 +36,7 @@ namespace Kessleract {
                     if (vessel != null) {
                         var problem = CheckForUploadProblem(vessel);
                         if (problem == null) {
-                            StartUploadCurrentVehicle();
+                            StartUploadCurrentVessel();
                         }
                         else {
                             LastUpload = new UploadStatus.Skipped(problem);
@@ -67,8 +67,8 @@ namespace Kessleract {
             return $"situation {vessel.situation} is not allowed";
         }
 
-        public void StartUploadCurrentVehicle() {
-            StartCoroutine(UploadCurrentVehicleCoroutine());
+        public void StartUploadCurrentVessel() {
+            StartCoroutine(UploadCurrentVesselCoroutine());
         }
 
         public void StartVoteOnVessel(Vessel vessel, bool upvote, Action onSuccess, Action<string> onFailure) {
@@ -82,8 +82,8 @@ namespace Kessleract {
             StartCoroutine(Request.VoteCoroutine(requestBody, _ => onSuccess(), onFailure));
         }
 
-        private IEnumerator UploadCurrentVehicleCoroutine() {
-            Log.Info("Uploading current vehicle");
+        private IEnumerator UploadCurrentVesselCoroutine() {
+            Log.Info("Uploading current vessel");
 
             if (FlightGlobals.ActiveVessel == null) {
                 Log.Info("No active vessel to upload");

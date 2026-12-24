@@ -22,7 +22,7 @@ case class HtmlReport(vesselRepo: VesselRepository) {
 
   def htmlReport: IO[String] =
     for
-      vesselCount <- vesselRepo.getVehicleCount
+      vesselCount <- vesselRepo.getVesselCount
       votes       <- vesselRepo.getVoteCounts
     yield render(vesselCount, votes._1, votes._2)
 

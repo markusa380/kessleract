@@ -117,7 +117,7 @@ class VesselRepositorySuite extends CatsEffectSuite with TestContainerForEach {
         )
 
         _     <- repo.upsertVessel(bodyId + 1, testVessel)
-        count <- repo.getVehicleCount
+        count <- repo.getVesselCount
         _ = assert(count == 2, "There should be 2 vessels in total")
 
         r7 <- repo.getVesselsWithVotes(

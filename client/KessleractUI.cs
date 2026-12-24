@@ -365,8 +365,8 @@ namespace Kessleract {
             var selectedBody = FocusedBody() ?? (HighLogic.LoadedSceneIsFlight ? FlightGlobals.currentMainBody : FlightGlobals.GetHomeBody());
             var isDownloading = downloadingBody != null;
             var label = isDownloading
-                ? $"Downloading Abandoned Vehicles For {downloadingBody.displayName.LocalizeRemoveGender()}"
-                : $"Download Abandoned Vehicles For {selectedBody.displayName.LocalizeRemoveGender()}";
+                ? $"Downloading Abandoned Vessels For {downloadingBody.displayName.LocalizeRemoveGender()}"
+                : $"Download Abandoned Vessels For {selectedBody.displayName.LocalizeRemoveGender()}";
 
             GUI.enabled = !isDownloading;
             if (GUILayout.Button(label)) {
@@ -387,10 +387,10 @@ namespace Kessleract {
             }
 
             if (HighLogic.LoadedSceneIsFlight && GUILayout.Button("Upload Active Vessel")) {
-                Client.Instance.StartUploadCurrentVehicle();
+                Client.Instance.StartUploadCurrentVessel();
             }
             DownloadButton(AmbientDownloads.Instance.DownloadingBody);
-            if (GUILayout.Button("Delete All Abandoned Vehicles")) {
+            if (GUILayout.Button("Delete All Abandoned Vessels")) {
                 var vesselsToDelete = FlightGlobals.Vessels.Where(vessel => KessleractVessel.Of(vessel).IsAbandoned).ToList();
 
                 foreach (var vessel in vesselsToDelete) {
