@@ -47,6 +47,7 @@ namespace Kessleract {
                         }
                         else {
                             LastUpload = new UploadStatus.Skipped(problem);
+                            timeToUpload = KessleractConfig.Instance.BlockedUploadCheckIntervalSeconds;
                         }
                     }
                 }

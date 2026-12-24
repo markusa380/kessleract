@@ -9,6 +9,7 @@ namespace Kessleract {
 
         public string ServerUrl { get; set; } = "https://kessleract.click";
         public double UploadIntervalSeconds { get; set; } = 60.0;
+        public double BlockedUploadCheckIntervalSeconds { get; set; } = 5.0;
         public bool EnablingAnswered { get; private set; } = false;
         public bool UploadEnabled { get; set; } = false;
         public double DownloadIntervalSeconds { get; set; } = 12.0;
@@ -40,6 +41,9 @@ namespace Kessleract {
             }
             if (node.HasValue("UploadIntervalSeconds")) {
                 UploadIntervalSeconds = double.Parse(node.GetValue("UploadIntervalSeconds"));
+            }
+            if (node.HasValue("BlockedUploadCheckIntervalSeconds")) {
+                BlockedUploadCheckIntervalSeconds = double.Parse(node.GetValue("BlockedUploadCheckIntervalSeconds"));
             }
             if (node.HasValue("UploadEnabled")) {
                 UploadEnabled = bool.Parse(node.GetValue("UploadEnabled"));
@@ -81,6 +85,7 @@ namespace Kessleract {
         public override void OnSave(ConfigNode node) {
             node.AddValue("ServerUrl", Base64Encode(ServerUrl));
             node.AddValue("UploadIntervalSeconds", UploadIntervalSeconds);
+            node.AddValue("BlockedUploadCheckIntervalSeconds", BlockedUploadCheckIntervalSeconds);
             node.AddValue("EnablingAnswered", EnablingAnswered);
             node.AddValue("UploadEnabled", UploadEnabled);
             node.AddValue("DownloadRequestIntervalSeconds", DownloadIntervalSeconds);

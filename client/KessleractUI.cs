@@ -279,6 +279,7 @@ namespace Kessleract {
                 config.DownloadForRescueContractsEnabled = ToggleRow("Enable replacing rescue contract vessels", config.DownloadForRescueContractsEnabled);
                 config.ServerUrl = TextRow("Server URL", config.ServerUrl);
                 config.UploadIntervalSeconds = DoubleRow("Upload interval (seconds)", config.UploadIntervalSeconds);
+                config.BlockedUploadCheckIntervalSeconds = DoubleRow("Blocked upload check interval (seconds)", config.BlockedUploadCheckIntervalSeconds);
                 config.DownloadIntervalSeconds = DoubleRow("Download interval (seconds)", config.DownloadIntervalSeconds);
             });
             Group("Discovery", () => {
