@@ -55,11 +55,8 @@ namespace Kessleract {
 
             TakeIdentity(wreck, pod.protoVessel);
             ResourceLevels.Empty(wreck);
-            Seats.Assign(kerbal, wreck);
+            Seats.Transfer(kerbal, pod.protoVessel, wreck);
             KessleractVessel.LoadAbandoned(wreck, uniqueVessel.Hash);
-
-            // KSP kills the crew of removed vessels
-            pod.protoVessel.RemoveCrew(kerbal);
             SystemUtilities.ExpungeVessel(pod);
             Log.Info($"Replaced {wreck.vesselName} with abandoned vessel {uniqueVessel.Hash}");
             return true;

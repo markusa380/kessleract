@@ -7,12 +7,14 @@ namespace Kessleract {
             return part.partPrefab.CrewCapacity > 0 && part.internalConfig.HasValue("name");
         }
 
-        public static void Assign(ProtoCrewMember kerbal, ProtoVessel vessel) {
-            var part = vessel.protoPartSnapshots.First(candidate => Exist(candidate.partInfo));
+        public static void Transfer(ProtoCrewMember kerbal, ProtoVessel from, ProtoVessel to) {
+            from.RemoveCrew(kerbal);
+
+            var part = to.protoPartSnapshots.First(candidate => Exist(candidate.partInfo));
             kerbal.seatIdx = 0;
             part.protoModuleCrew.Add(kerbal);
             part.protoCrewNames.Add(kerbal.name);
-            vessel.AddCrew(kerbal);
+            to.AddCrew(kerbal);
         }
     }
 }
