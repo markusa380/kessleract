@@ -31,12 +31,12 @@ namespace Kessleract {
         private readonly int mainGuid = Guid.NewGuid().GetHashCode();
         private readonly int settingsGuid = Guid.NewGuid().GetHashCode();
         private readonly int debugMenuGuid = Guid.NewGuid().GetHashCode();
-        private Rect mainRect = new Rect(100, 100, 300, 0);
+        private Rect mainRect = new Rect(400, 100, 300, 0);
         private const float MainWindowWidth = 300;
-        private Rect settingsRect = new Rect(440, 100, 200, 0);
+        private Rect settingsRect = new Rect(740, 100, 200, 0);
         private const float LabelColumnWidth = 300;
         private const float InputColumnWidth = 180;
-        private Rect debugMenuRect = new Rect(970, 100, 200, 0);
+        private Rect debugMenuRect = new Rect(1270, 100, 200, 0);
 
         private readonly Texture icon = GameDatabase.Instance.GetTexture("KessleractClient/Textures/logo", false);
         private readonly Texture settingsIcon = GameDatabase.Instance.GetTexture("KessleractClient/Textures/options_w", false);

@@ -20,6 +20,7 @@ namespace Kessleract {
         public static void LoadAbandoned(ProtoVessel protoVessel, int hash) {
             protoVessel.Load(HighLogic.CurrentGame.flightState);
             Of(protoVessel.vesselRef).Hash = hash;
+            GameEvents.onNewVesselCreated.Fire(protoVessel.vesselRef);
         }
 
         public void MakeOwned() {
