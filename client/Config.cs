@@ -32,10 +32,9 @@ namespace Kessleract {
         }
 
         public override void OnLoad(ConfigNode node) {
-            // Saves from before the question existed already contain the player's settings
-            EnablingAnswered = node.HasValue("EnablingAnswered")
-                ? bool.Parse(node.GetValue("EnablingAnswered"))
-                : node.HasValue("UploadEnabled");
+            if (node.HasValue("EnablingAnswered")) {
+                EnablingAnswered = bool.Parse(node.GetValue("EnablingAnswered"));
+            }
             if (node.HasValue("ServerUrl")) {
                 ServerUrl = Base64Decode(node.GetValue("ServerUrl"));
             }
