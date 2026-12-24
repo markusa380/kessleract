@@ -21,21 +21,18 @@ namespace Kessleract {
 
         // true when the respective window is opened
         private bool settingsOpen = false;
-        private bool advancedSettingsOpen = false;
         private bool debugMenuOpen = false;
 
         private ApplicationLauncherButton toolbarButton;
         private readonly int mainGuid = Guid.NewGuid().GetHashCode();
         private readonly int settingsGuid = Guid.NewGuid().GetHashCode();
-        private readonly int advancedSettingsGuid = Guid.NewGuid().GetHashCode();
         private readonly int debugMenuGuid = Guid.NewGuid().GetHashCode();
         private Rect mainRect = new Rect(100, 100, 300, 0);
         private const float MainWindowWidth = 300;
         private Rect settingsRect = new Rect(440, 100, 200, 0);
-        private Rect advancedSettingsRect = new Rect(680, 100, 200, 0);
-        private const float LabelColumnWidth = 220;
+        private const float LabelColumnWidth = 300;
         private const float InputColumnWidth = 180;
-        private Rect debugMenuRect = new Rect(1130, 100, 200, 0);
+        private Rect debugMenuRect = new Rect(970, 100, 200, 0);
 
         private readonly Texture icon = GameDatabase.Instance.GetTexture("KessleractClient/Textures/logo", false);
         private readonly Texture settingsIcon = GameDatabase.Instance.GetTexture("KessleractClient/Textures/options_w", false);
@@ -108,9 +105,6 @@ namespace Kessleract {
             if (IsSettingsShown()) {
                 settingsRect = GUILayout.Window(settingsGuid, settingsRect, SettingsWindowFunction, "Kessleract Settings");
             }
-            if (visible && advancedSettingsOpen) {
-                advancedSettingsRect = GUILayout.Window(advancedSettingsGuid, advancedSettingsRect, AdvancedSettingsWindowFunction, "Kessleract Advanced Settings");
-            }
             if (visible && debugMenuOpen) {
                 debugMenuRect = GUILayout.Window(debugMenuGuid, debugMenuRect, DebugMenuWindowFunction, "Kessleract Debug Menu");
             }
@@ -128,7 +122,7 @@ namespace Kessleract {
             var config = KessleractConfig.Instance;
             Section("Status", () => {
                 GUILayout.Label(UploadStatusText(config.UploadEnabled, Client.Instance.LastUpload));
-                GUILayout.Label(DownloadStatusText(config.DownloadEnabled, Client.Instance.LastDownload));
+                GUILayout.Label(DownloadStatusText(config.AnyAmbientDownloadEnabled, Client.Instance.LastDownload));
             });
 
             Section("Current Vessel", () => {
@@ -276,59 +270,43 @@ namespace Kessleract {
             }
 
             var config = KessleractConfig.Instance;
-
-            config.UploadEnabled = GUILayout.Toggle(config.UploadEnabled, "Upload Active Vessel");
-            config.DownloadEnabled = GUILayout.Toggle(config.DownloadEnabled, "Download Ambient Abandoned Vessels");
-            config.DownloadForRescueContractsEnabled = GUILayout.Toggle(config.DownloadForRescueContractsEnabled, "Download Abandoned Vessels For Rescue Contracts");
-            config.RadarPreview.Enabled = GUILayout.Toggle(config.RadarPreview.Enabled, "Enable Radar Preview");
-
-            if (GUILayout.Button(advancedSettingsOpen ? "Hide Advanced Settings" : "Show Advanced Settings")) {
-                advancedSettingsOpen = !advancedSettingsOpen;
-            }
-            if (GUILayout.Button(debugMenuOpen ? "Hide Debug Menu" : "Show Debug Menu")) {
-                debugMenuOpen = !debugMenuOpen;
-            }
-            GUILayout.EndVertical();
-            GUI.DragWindow();
-        }
-
-        private void AdvancedSettingsWindowFunction(int windowID) {
-            GUILayout.BeginVertical();
-            if (CloseButton()) {
-                advancedSettingsOpen = false;
-            }
-
-            var config = KessleractConfig.Instance;
             Group("General", () => {
+                config.UploadEnabled = ToggleRow("Enable uploading of active vessel", config.UploadEnabled);
+                config.DownloadOrbitalEnabled = ToggleRow("Enable downloading of orbital ambient vessels", config.DownloadOrbitalEnabled);
+                config.MaxOrbitingVesselsPerBody = IntRow("Max orbital ambient vessels per body", config.MaxOrbitingVesselsPerBody);
+                config.DownloadLandedEnabled = ToggleRow("Enable downloading of landed ambient vessels", config.DownloadLandedEnabled);
+                config.MaxLandedVesselsPerBody = IntRow("Max landed ambient vessels per body", config.MaxLandedVesselsPerBody);
+                config.DownloadForRescueContractsEnabled = ToggleRow("Enable replacing rescue contract vessels", config.DownloadForRescueContractsEnabled);
                 config.ServerUrl = TextRow("Server URL", config.ServerUrl);
-                config.UploadIntervalSeconds = DoubleRow("Upload Interval (seconds)", config.UploadIntervalSeconds);
-                config.DownloadIntervalSeconds = DoubleRow("Download Interval (seconds)", config.DownloadIntervalSeconds);
-                config.MaxOrbitingVesselsPerBody = IntRow("Max Orbiting Vessels Per Body", config.MaxOrbitingVesselsPerBody);
-                config.DownloadLandedVesselsEnabled = ToggleRow("Download Landed Vessels", config.DownloadLandedVesselsEnabled);
-                config.MaxLandedVesselsPerBody = IntRow("Max Landed Vessels Per Body", config.MaxLandedVesselsPerBody);
+                config.UploadIntervalSeconds = DoubleRow("Upload interval (seconds)", config.UploadIntervalSeconds);
+                config.DownloadIntervalSeconds = DoubleRow("Download interval (seconds)", config.DownloadIntervalSeconds);
             });
             Group("Discovery", () => {
-                config.DiscoveryModeEnabled = ToggleRow("Discovery Mode", config.DiscoveryModeEnabled);
-                config.LifeTime = IntRow("Life Time (seconds)", config.LifeTime);
-                config.MaxLifeTime = IntRow("Max Life Time (seconds)", config.MaxLifeTime);
+                config.DiscoveryModeEnabled = ToggleRow("Enable discovery mode", config.DiscoveryModeEnabled);
+                config.LifeTime = IntRow("Life time (seconds)", config.LifeTime);
+                config.MaxLifeTime = IntRow("Max life time (seconds)", config.MaxLifeTime);
             });
             Group("Radar Preview", () => {
                 var radar = config.RadarPreview;
-                radar.RefreshIntervalSeconds = FloatRow("Refresh Interval (seconds)", radar.RefreshIntervalSeconds);
-                radar.MaximumResolution = IntRow("Maximum Resolution (pixels)", radar.MaximumResolution);
-                radar.MaximumResolutionDistanceKilometers = FloatRow("Maximum Resolution up to (km)", radar.MaximumResolutionDistanceKilometers);
-                radar.MinimumResolution = IntRow("Minimum Resolution (pixels)", radar.MinimumResolution);
-                radar.MinimumResolutionDistanceKilometers = FloatRow("Minimum Resolution from (km)", radar.MinimumResolutionDistanceKilometers);
-                radar.ReferenceFrameSizeMeters = FloatRow("Distances apply to Image Width (m)", radar.ReferenceFrameSizeMeters);
-                radar.MarginFraction = FloatRow("Margin per Side (0-0.45)", radar.MarginFraction);
-                radar.MinimumReturn = FloatRow("Minimum Return", radar.MinimumReturn);
-                radar.MaximumReturn = FloatRow("Maximum Return", radar.MaximumReturn);
-                radar.NoiseMean = FloatRow("Noise Mean", radar.NoiseMean);
-                radar.BloomStrength = FloatRow("Bloom Strength (0-1)", radar.BloomStrength);
-                radar.BloomSigmaPixels = FloatRow("Bloom Sigma (pixels)", radar.BloomSigmaPixels);
-                radar.ScanlineBrightness = FloatRow("Scanline Brightness", radar.ScanlineBrightness);
+                radar.Enabled = ToggleRow("Enable radar preview", radar.Enabled);
+                radar.RefreshIntervalSeconds = FloatRow("Refresh interval (seconds)", radar.RefreshIntervalSeconds);
+                radar.MaximumResolution = IntRow("Maximum resolution (pixels)", radar.MaximumResolution);
+                radar.MaximumResolutionDistanceKilometers = FloatRow("Maximum resolution up to (km)", radar.MaximumResolutionDistanceKilometers);
+                radar.MinimumResolution = IntRow("Minimum resolution (pixels)", radar.MinimumResolution);
+                radar.MinimumResolutionDistanceKilometers = FloatRow("Minimum resolution from (km)", radar.MinimumResolutionDistanceKilometers);
+                radar.ReferenceFrameSizeMeters = FloatRow("Distances apply to image width (m)", radar.ReferenceFrameSizeMeters);
+                radar.MarginFraction = FloatRow("Margin per side (0-0.45)", radar.MarginFraction);
+                radar.MinimumReturn = FloatRow("Minimum return", radar.MinimumReturn);
+                radar.MaximumReturn = FloatRow("Maximum return", radar.MaximumReturn);
+                radar.NoiseMean = FloatRow("Noise mean", radar.NoiseMean);
+                radar.BloomStrength = FloatRow("Bloom strength (0-1)", radar.BloomStrength);
+                radar.BloomSigmaPixels = FloatRow("Bloom sigma (pixels)", radar.BloomSigmaPixels);
+                radar.ScanlineBrightness = FloatRow("Scanline brightness", radar.ScanlineBrightness);
             });
 
+            if (GUILayout.Button(debugMenuOpen ? "Hide Debug Menu" : "Show Debug Menu")) {
+                debugMenuOpen = !debugMenuOpen;
+            }
             GUILayout.EndVertical();
             GUI.DragWindow();
         }
@@ -390,7 +368,7 @@ namespace Kessleract {
                 else {
                     collapsedGroups.Add(title);
                 }
-                advancedSettingsRect.height = 0;
+                settingsRect.height = 0;
             }
             if (!collapsed) {
                 content();
@@ -443,7 +421,6 @@ namespace Kessleract {
         private void OnClose() {
             open = false;
             settingsOpen = false;
-            advancedSettingsOpen = false;
             debugMenuOpen = false;
         }
 
