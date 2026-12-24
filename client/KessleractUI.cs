@@ -31,11 +31,11 @@ namespace Kessleract {
         private readonly int debugMenuGuid = Guid.NewGuid().GetHashCode();
         private Rect mainRect = new Rect(100, 100, 300, 0);
         private const float MainWindowWidth = 300;
-        private Rect settingsRect = new Rect(300, 100, 200, 0);
-        private Rect advancedSettingsRect = new Rect(500, 100, 200, 0);
+        private Rect settingsRect = new Rect(440, 100, 200, 0);
+        private Rect advancedSettingsRect = new Rect(680, 100, 200, 0);
         private const float LabelColumnWidth = 220;
         private const float InputColumnWidth = 180;
-        private Rect debugMenuRect = new Rect(700, 100, 200, 0);
+        private Rect debugMenuRect = new Rect(1130, 100, 200, 0);
 
         private readonly Texture icon = GameDatabase.Instance.GetTexture("KessleractClient/Textures/logo", false);
         private readonly Texture settingsIcon = GameDatabase.Instance.GetTexture("KessleractClient/Textures/options_w", false);
@@ -65,7 +65,7 @@ namespace Kessleract {
                     null,
                     null,
                     null,
-                    AppScenes.FLIGHT,
+                    AppScenes.FLIGHT | AppScenes.MAPVIEW,
                     icon
                 );
 
@@ -313,7 +313,12 @@ namespace Kessleract {
             });
             Group("Radar Preview", () => {
                 var radar = config.RadarPreview;
-                radar.Resolution = IntRow("Resolution (pixels)", radar.Resolution);
+                radar.RefreshIntervalSeconds = FloatRow("Refresh Interval (seconds)", radar.RefreshIntervalSeconds);
+                radar.MaximumResolution = IntRow("Maximum Resolution (pixels)", radar.MaximumResolution);
+                radar.MaximumResolutionDistanceKilometers = FloatRow("Maximum Resolution up to (km)", radar.MaximumResolutionDistanceKilometers);
+                radar.MinimumResolution = IntRow("Minimum Resolution (pixels)", radar.MinimumResolution);
+                radar.MinimumResolutionDistanceKilometers = FloatRow("Minimum Resolution from (km)", radar.MinimumResolutionDistanceKilometers);
+                radar.ReferenceFrameSizeMeters = FloatRow("Distances apply to Image Width (m)", radar.ReferenceFrameSizeMeters);
                 radar.MarginFraction = FloatRow("Margin per Side (0-0.45)", radar.MarginFraction);
                 radar.MinimumReturn = FloatRow("Minimum Return", radar.MinimumReturn);
                 radar.MaximumReturn = FloatRow("Maximum Return", radar.MaximumReturn);
@@ -328,17 +333,21 @@ namespace Kessleract {
         }
 
         private static void DownloadButton(CelestialBody downloadingBody) {
-            var currentBody = FlightGlobals.currentMainBody;
+            var selectedBody = FocusedBody() ?? FlightGlobals.currentMainBody;
             var isDownloading = downloadingBody != null;
             var label = isDownloading
                 ? $"Downloading Abandoned Vehicles For {downloadingBody.displayName.LocalizeRemoveGender()}"
-                : $"Download Abandoned Vehicles For {currentBody.displayName.LocalizeRemoveGender()}";
+                : $"Download Abandoned Vehicles For {selectedBody.displayName.LocalizeRemoveGender()}";
 
             GUI.enabled = !isDownloading;
             if (GUILayout.Button(label)) {
-                Client.Instance.StartDownloadFor(currentBody);
+                Client.Instance.StartDownloadFor(selectedBody);
             }
             GUI.enabled = true;
+        }
+
+        private static CelestialBody FocusedBody() {
+            return MapView.MapIsEnabled ? PlanetariumCamera.fetch.target?.celestialBody : null;
         }
 
         private void DebugMenuWindowFunction(int windowID) {
