@@ -52,7 +52,7 @@ namespace Kessleract {
                 }
             }
 
-            if (KessleractConfig.Instance.DownloadEnabled && DownloadingBody == null) {
+            if (KessleractConfig.Instance.AnyAmbientDownloadEnabled && DownloadingBody == null) {
                 if (timeToDownload <= 0.0) {
                     timeToDownload = KessleractConfig.Instance.DownloadIntervalSeconds;
                     StartDownloadAbandonedVehicles();
