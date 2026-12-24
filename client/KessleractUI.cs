@@ -31,11 +31,11 @@ namespace Kessleract {
         private readonly int debugMenuGuid = Guid.NewGuid().GetHashCode();
         private Rect mainRect = new Rect(100, 100, 300, 0);
         private const float MainWindowWidth = 300;
-        private Rect settingsRect = new Rect(300, 100, 200, 0);
-        private Rect advancedSettingsRect = new Rect(500, 100, 200, 0);
+        private Rect settingsRect = new Rect(440, 100, 200, 0);
+        private Rect advancedSettingsRect = new Rect(680, 100, 200, 0);
         private const float LabelColumnWidth = 220;
         private const float InputColumnWidth = 180;
-        private Rect debugMenuRect = new Rect(700, 100, 200, 0);
+        private Rect debugMenuRect = new Rect(1130, 100, 200, 0);
 
         private readonly Texture icon = GameDatabase.Instance.GetTexture("KessleractClient/Textures/logo", false);
         private readonly Texture settingsIcon = GameDatabase.Instance.GetTexture("KessleractClient/Textures/options_w", false);
@@ -65,7 +65,7 @@ namespace Kessleract {
                     null,
                     null,
                     null,
-                    AppScenes.FLIGHT,
+                    AppScenes.FLIGHT | AppScenes.MAPVIEW,
                     icon
                 );
 
