@@ -11,13 +11,20 @@ namespace Kessleract {
             }
         }
 
-        // Ports connected through an attach node were built that way in the editor rather than docked. KSP detects those on load
         private static bool IsDockedToParent(ProtoPartSnapshot part, ProtoVessel vessel) {
-            return DockingModuleOf(part) != null
-                && DockingModuleOf(ParentOf(part, vessel)) != null
-                && ParentOf(part, vessel) != part
-                && part.srfAttachNode.partIdx != part.parentIdx
-                && part.attachNodes.All(node => node.partIdx != part.parentIdx);
+            var parent = ParentOf(part, vessel);
+            var isRoot = part == parent;
+            return !isRoot && IsPort(part) && IsPort(parent) && !IsAttachedToParent(part);
+        }
+
+        private static bool IsPort(ProtoPartSnapshot part) {
+            return DockingModuleOf(part) != null;
+        }
+
+        // Unlike docked ports, parts attached in the editor refer to each other in their attach nodes
+        private static bool IsAttachedToParent(ProtoPartSnapshot part) {
+            return part.srfAttachNode.partIdx == part.parentIdx
+                || part.attachNodes.Any(node => node.partIdx == part.parentIdx);
         }
 
         private static ProtoPartSnapshot ParentOf(ProtoPartSnapshot part, ProtoVessel vessel) {
