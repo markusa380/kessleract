@@ -21,7 +21,8 @@ namespace Kessleract {
             return DockingModuleOf(part) != null;
         }
 
-        // Unlike docked ports, parts attached in the editor refer to each other in their attach nodes
+        // Unlike docked ports, parts attached in the editor refer to each other in their attach nodes.
+        // KSP restores the state of ports attached that way by itself
         private static bool IsAttachedToParent(ProtoPartSnapshot part) {
             return part.srfAttachNode.partIdx == part.parentIdx
                 || part.attachNodes.Any(node => node.partIdx == part.parentIdx);
