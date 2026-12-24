@@ -136,7 +136,7 @@ namespace Kessleract {
             });
 
             Section("Nearby Abandoned Vessels", () => {
-                var nearbyAbandoned = FlightGlobals.VesselsLoaded.Where(vessel => Naming.GetVesselHash(vessel) != -1).ToList();
+                var nearbyAbandoned = FlightGlobals.VesselsLoaded.Where(vessel => KessleractVessel.Of(vessel).IsAbandoned).ToList();
                 if (nearbyAbandoned.Count == 0) {
                     GUILayout.Label("No abandoned vessels nearby.");
                 }
@@ -277,8 +277,9 @@ namespace Kessleract {
 
             var config = KessleractConfig.Instance;
 
-            config.UploadEnabled = GUILayout.Toggle(config.UploadEnabled, "Enable Upload");
-            config.DownloadEnabled = GUILayout.Toggle(config.DownloadEnabled, "Enable Download");
+            config.UploadEnabled = GUILayout.Toggle(config.UploadEnabled, "Upload Active Vessel");
+            config.DownloadEnabled = GUILayout.Toggle(config.DownloadEnabled, "Download Ambient Abandoned Vessels");
+            config.DownloadForRescueContractsEnabled = GUILayout.Toggle(config.DownloadForRescueContractsEnabled, "Download Abandoned Vessels For Rescue Contracts");
             config.RadarPreview.Enabled = GUILayout.Toggle(config.RadarPreview.Enabled, "Enable Radar Preview");
 
             if (GUILayout.Button(advancedSettingsOpen ? "Hide Advanced Settings" : "Show Advanced Settings")) {
@@ -361,13 +362,7 @@ namespace Kessleract {
             }
             DownloadButton(Client.Instance.DownloadingBody);
             if (GUILayout.Button("Delete All Abandoned Vehicles")) {
-                var vesselsToDelete = new List<Vessel>();
-                foreach (var vessel in FlightGlobals.Vessels) {
-                    var vesselHash = Naming.GetVesselHash(vessel);
-                    if (vesselHash != -1) {
-                        vesselsToDelete.Add(vessel);
-                    }
-                }
+                var vesselsToDelete = FlightGlobals.Vessels.Where(vessel => KessleractVessel.Of(vessel).IsAbandoned).ToList();
 
                 foreach (var vessel in vesselsToDelete) {
                     vessel.Die();

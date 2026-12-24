@@ -40,7 +40,7 @@ namespace Kessleract {
 
         private void OpenDisplay(MapContextMenu menu) {
             var vessel = menu == null ? null : TargetedVessel(menu);
-            if (vessel == null || Naming.GetVesselHash(vessel) == -1) {
+            if (vessel == null || !KessleractVessel.Of(vessel).IsAbandoned) {
                 return;
             }
             display = new RadarPreviewDisplay((PopupDialog)dialogField.GetValue(menu), vessel);

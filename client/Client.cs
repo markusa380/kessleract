@@ -60,12 +60,7 @@ namespace Kessleract {
             }
 
             if (FlightGlobals.ActiveVessel != null) {
-                if (Naming.GetVesselHash(FlightGlobals.ActiveVessel) != -1) {
-                    if (FlightGlobals.ActiveVessel.DiscoveryInfo.Level != DiscoveryLevels.Owned) {
-                        Log.Info($"Taking ownership over abandoned vessel ({FlightGlobals.ActiveVessel.vesselName}): {FlightGlobals.ActiveVessel.DiscoveryInfo.Level} => Owned");
-                        FlightGlobals.ActiveVessel.DiscoveryInfo.SetLevel(DiscoveryLevels.Owned);
-                    }
-                }
+                KessleractVessel.Of(FlightGlobals.ActiveVessel).MakeOwned();
             }
         }
 
@@ -102,7 +97,7 @@ namespace Kessleract {
         }
 
         public void StartVoteOnVessel(Vessel vessel, bool upvote, Action onSuccess, Action<string> onFailure) {
-            var vesselHash = Naming.GetVesselHash(vessel);
+            var vesselHash = KessleractVessel.Of(vessel).Hash.Value;
             Log.Info($"Voting on abandoned vessel {vesselHash}, upvote: {upvote}");
             var requestBody = new Pb.VoteRequest {
                 BodySpec = ToProtobuf.To(vessel.mainBody),
@@ -157,30 +152,12 @@ namespace Kessleract {
         private IEnumerator DownloadCoroutine(DownloadTarget target) {
             Log.Info($"Downloading {target}");
             yield return Request.DownloadVesselCoroutine(
-                CreateDownloadRequest(target),
+                DownloadRequests.For(target),
                 response => LastDownload = new DownloadStatus.Succeeded(
                     response.Vessels.Count(vessel => LoadProtoVesselFromSpec(vessel, target.Body))
                 ),
                 failure => LastDownload = new DownloadStatus.Failed(failure)
             );
-        }
-
-        private static Pb.DownloadRequest CreateDownloadRequest(DownloadTarget target) {
-            var request = new Pb.DownloadRequest {
-                BodySpec = ToProtobuf.To(target.Body),
-                Take = target.MissingVessels
-            };
-            if (target.Landed) {
-                request.Landed = new Pb.Landed { TerrainDetail = TerrainDetail.Of(target.Body) };
-            }
-            else {
-                request.Orbiting = new Pb.Orbiting();
-            }
-            // Include all vessels, not just the same body, important if the downloaded orbit happens
-            // to actually drop into the sphere of influence of another body
-            request.ExcludedHashes.AddRange(FlightGlobals.Vessels.Select(Naming.GetVesselHash).Where(hash => hash != -1));
-            request.AllowableParts.AddRange(PartLoader.LoadedPartsList.Where(part => part.amountAvailable > 0).Select(part => part.name));
-            return request;
         }
 
         public bool LoadProtoVesselFromSpec(
@@ -189,7 +166,7 @@ namespace Kessleract {
             ) {
             var vesselSpec = uniqueVessel.Vessel;
 
-            if (!FromProtobuf.From(vesselSpec, body, uniqueVessel.Hash, out var protoVessel)) {
+            if (!FromProtobuf.From(vesselSpec, body, KessleractVessel.VesselName(uniqueVessel.Hash), out var protoVessel)) {
                 return false;
             }
 
@@ -201,7 +178,8 @@ namespace Kessleract {
                 ? $"latitude: {protoVessel.latitude}, longitude: {protoVessel.longitude}, altitude: {protoVessel.altitude}"
                 : $"orbit: {OrbitSnapshotToString(protoVessel.orbitSnapShot)}";
             Log.Info($"Loading abandoned vessel {uniqueVessel.Hash} into the game on {body.name}, {location}");
-            LoadIntoGame(protoVessel);
+            ResourceLevels.Deplete(protoVessel, uniqueVessel.Hash);
+            LoadIntoGame(protoVessel, uniqueVessel.Hash);
             return true;
         }
 
@@ -234,17 +212,17 @@ namespace Kessleract {
             return closeVessel == null ? null : $"it is too close to another vessel ({closeVessel.vesselName})";
         }
 
-        private static void LoadIntoGame(ProtoVessel protoVessel) {
+        private static void LoadIntoGame(ProtoVessel protoVessel, int hash) {
             if (KessleractConfig.Instance.DiscoveryModeEnabled) {
                 protoVessel.discoveryInfo = ProtoVessel.CreateDiscoveryNode(
-                    DiscoveryLevels.Presence,
+                    DiscoveryLevels.Presence | DiscoveryLevels.Name,
                     UntrackedObjectClass.A,
                     KessleractConfig.Instance.LifeTime,
                     KessleractConfig.Instance.MaxLifeTime
                 );
             }
 
-            protoVessel.Load(HighLogic.CurrentGame.flightState);
+            KessleractVessel.LoadAbandoned(protoVessel, hash);
         }
 
         private static bool OrbitSafetyCheck(Pb.UniqueVesselSpec uniqueVessel, CelestialBody body, Vector3d relativePos) {
