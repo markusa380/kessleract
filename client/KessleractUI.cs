@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Globalization;
 using UnityEngine;
 using KSP.UI.Screens;
@@ -8,10 +9,13 @@ using System.Linq;
 
 namespace Kessleract {
 
-    [KSPAddon(KSPAddon.Startup.Flight, false)]
+    [KSPAddon(KSPAddon.Startup.FlightAndKSC, false)]
     public class KessleractUI : MonoBehaviour {
 
         public static KessleractUI Instance { get; private set; }
+
+        private const string InputLockId = "KessleractUI";
+        private bool inputLocked = false;
 
         // false when entire UI is hidden by pressing F2
         private bool visible = true;
@@ -46,13 +50,15 @@ namespace Kessleract {
         private readonly Dictionary<Vessel, string> voteStatuses = new Dictionary<Vessel, string>();
         private GUIStyle headerStyle;
 
-        public void Start() {
+        public IEnumerator Start() {
+            Instance = this;
             GameEvents.onShowUI.Add(OnShowUI);
             GameEvents.onHideUI.Add(OnHideUI);
             GameEvents.onVesselChange.Add(MarkOutdated);
             GameEvents.onVesselWasModified.Add(MarkOutdated);
             Client.ActiveVesselUploaded += OnVesselUploaded;
 
+            yield return new WaitUntil(() => ApplicationLauncher.Ready);
             toolbarButton = ApplicationLauncher
                 .Instance
                 .AddModApplication(
@@ -62,11 +68,9 @@ namespace Kessleract {
                     null,
                     null,
                     null,
-                    AppScenes.FLIGHT | AppScenes.MAPVIEW,
+                    AppScenes.FLIGHT | AppScenes.MAPVIEW | AppScenes.SPACECENTER | AppScenes.TRACKSTATION,
                     icon
                 );
-
-            Instance = this;
         }
 
         public void Update() {
@@ -82,11 +86,18 @@ namespace Kessleract {
             GameEvents.onVesselWasModified.Remove(MarkOutdated);
             Client.ActiveVesselUploaded -= OnVesselUploaded;
 
-            ApplicationLauncher.Instance.RemoveModApplication(toolbarButton);
+            SetInputLock(false);
+            if (toolbarButton != null) {
+                ApplicationLauncher.Instance.RemoveModApplication(toolbarButton);
+            }
         }
 
         private bool IsShown() {
             return visible && open;
+        }
+
+        private bool IsDebugMenuShown() {
+            return visible && debugMenuOpen;
         }
 
         private bool IsSettingsShown() {
@@ -105,8 +116,37 @@ namespace Kessleract {
             if (IsSettingsShown()) {
                 settingsRect = GUILayout.Window(settingsGuid, settingsRect, SettingsWindowFunction, "Kessleract Settings");
             }
-            if (visible && debugMenuOpen) {
+            if (IsDebugMenuShown()) {
                 debugMenuRect = GUILayout.Window(debugMenuGuid, debugMenuRect, DebugMenuWindowFunction, "Kessleract Debug Menu");
+            }
+            if (Event.current.type == EventType.Repaint) {
+                SetInputLock(ShownWindows().Any(window => window.Contains(Event.current.mousePosition)));
+            }
+        }
+
+        private IEnumerable<Rect> ShownWindows() {
+            if (IsShown()) {
+                yield return mainRect;
+            }
+            if (IsSettingsShown()) {
+                yield return settingsRect;
+            }
+            if (IsDebugMenuShown()) {
+                yield return debugMenuRect;
+            }
+        }
+
+        // Clicks on the windows also reach the buildings and vessels behind them
+        private void SetInputLock(bool locked) {
+            if (locked == inputLocked) {
+                return;
+            }
+            inputLocked = locked;
+            if (locked) {
+                InputLockManager.SetControlLock(ControlTypes.KSC_ALL | ControlTypes.TRACKINGSTATION_ALL, InputLockId);
+            }
+            else {
+                InputLockManager.RemoveControlLock(InputLockId);
             }
         }
 
@@ -121,10 +161,20 @@ namespace Kessleract {
 
             var config = KessleractConfig.Instance;
             Section("Status", () => {
-                GUILayout.Label(UploadStatusText(config.UploadEnabled, Client.Instance.LastUpload));
-                GUILayout.Label(DownloadStatusText(config.AnyAmbientDownloadEnabled, Client.Instance.LastDownload));
+                if (HighLogic.LoadedSceneIsFlight) {
+                    GUILayout.Label(UploadStatusText(config.UploadEnabled, Client.Instance.LastUpload));
+                }
+                GUILayout.Label(DownloadStatusText(config.AnyAmbientDownloadEnabled, AmbientDownloads.Instance.LastDownload));
             });
+            if (HighLogic.LoadedSceneIsFlight) {
+                VesselSections();
+            }
 
+            GUILayout.EndVertical();
+            GUI.DragWindow();
+        }
+
+        private void VesselSections() {
             Section("Current Vessel", () => {
                 GUILayout.Label(vesselInfoText);
             });
@@ -149,9 +199,6 @@ namespace Kessleract {
                     }
                 }
             });
-
-            GUILayout.EndVertical();
-            GUI.DragWindow();
         }
 
         private void StartVote(Vessel vessel, bool upvote) {
@@ -274,8 +321,10 @@ namespace Kessleract {
                 config.UploadEnabled = ToggleRow("Enable uploading of active vessel", config.UploadEnabled);
                 config.DownloadOrbitalEnabled = ToggleRow("Enable downloading of orbital ambient vessels", config.DownloadOrbitalEnabled);
                 config.MaxOrbitingVesselsPerBody = IntRow("Max orbital ambient vessels per body", config.MaxOrbitingVesselsPerBody);
+                config.MinOrbitalVesselDistanceMeters = DoubleRow("Min orbital ambient vessel distance (m)", config.MinOrbitalVesselDistanceMeters);
                 config.DownloadLandedEnabled = ToggleRow("Enable downloading of landed ambient vessels", config.DownloadLandedEnabled);
                 config.MaxLandedVesselsPerBody = IntRow("Max landed ambient vessels per body", config.MaxLandedVesselsPerBody);
+                config.MinLandedVesselDistanceMeters = DoubleRow("Min landed ambient vessel distance (m)", config.MinLandedVesselDistanceMeters);
                 config.DownloadForRescueContractsEnabled = ToggleRow("Enable replacing rescue contract vessels", config.DownloadForRescueContractsEnabled);
                 config.ServerUrl = TextRow("Server URL", config.ServerUrl);
                 config.UploadIntervalSeconds = DoubleRow("Upload interval (seconds)", config.UploadIntervalSeconds);
@@ -313,7 +362,7 @@ namespace Kessleract {
         }
 
         private static void DownloadButton(CelestialBody downloadingBody) {
-            var selectedBody = FocusedBody() ?? FlightGlobals.currentMainBody;
+            var selectedBody = FocusedBody() ?? (HighLogic.LoadedSceneIsFlight ? FlightGlobals.currentMainBody : FlightGlobals.GetHomeBody());
             var isDownloading = downloadingBody != null;
             var label = isDownloading
                 ? $"Downloading Abandoned Vehicles For {downloadingBody.displayName.LocalizeRemoveGender()}"
@@ -321,13 +370,14 @@ namespace Kessleract {
 
             GUI.enabled = !isDownloading;
             if (GUILayout.Button(label)) {
-                Client.Instance.StartDownloadFor(selectedBody);
+                AmbientDownloads.Instance.StartDownloadFor(selectedBody);
             }
             GUI.enabled = true;
         }
 
         private static CelestialBody FocusedBody() {
-            return MapView.MapIsEnabled ? PlanetariumCamera.fetch.target?.celestialBody : null;
+            var isMapShown = MapView.MapIsEnabled || HighLogic.LoadedScene == GameScenes.TRACKSTATION;
+            return isMapShown ? PlanetariumCamera.fetch.target?.celestialBody : null;
         }
 
         private void DebugMenuWindowFunction(int windowID) {
@@ -336,10 +386,10 @@ namespace Kessleract {
                 debugMenuOpen = false;
             }
 
-            if (GUILayout.Button("Upload Active Vessel")) {
+            if (HighLogic.LoadedSceneIsFlight && GUILayout.Button("Upload Active Vessel")) {
                 Client.Instance.StartUploadCurrentVehicle();
             }
-            DownloadButton(Client.Instance.DownloadingBody);
+            DownloadButton(AmbientDownloads.Instance.DownloadingBody);
             if (GUILayout.Button("Delete All Abandoned Vehicles")) {
                 var vesselsToDelete = FlightGlobals.Vessels.Where(vessel => KessleractVessel.Of(vessel).IsAbandoned).ToList();
 
@@ -439,4 +489,8 @@ namespace Kessleract {
             }
         }
     }
+
+    // KSP only supports one startup option per class, and none of them covers all scenes with vessels
+    [KSPAddon(KSPAddon.Startup.TrackingStation, false)]
+    public class TrackingStationKessleractUI : KessleractUI { }
 }

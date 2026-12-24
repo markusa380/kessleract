@@ -15,6 +15,10 @@ namespace Kessleract {
             Longitude = UtilMath.ClampDegrees180(longitude);
         }
 
+        public static SurfaceLocation Of(Vessel vessel) {
+            return new SurfaceLocation(vessel.mainBody, vessel.latitude, vessel.longitude);
+        }
+
         // Independent of the terrain detail setting, and available without the terrain being loaded
         public double TerrainHeight => Body.TerrainAltitude(Latitude, Longitude, allowNegative: true);
 

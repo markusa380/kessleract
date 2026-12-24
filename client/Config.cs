@@ -21,6 +21,8 @@ namespace Kessleract {
         public RadarPreviewSettings RadarPreview { get; } = new RadarPreviewSettings();
         public int MaxOrbitingVesselsPerBody { get; set; } = 5;
         public int MaxLandedVesselsPerBody { get; set; } = 5;
+        public double MinOrbitalVesselDistanceMeters { get; set; } = 1000.0;
+        public double MinLandedVesselDistanceMeters { get; set; } = 1000.0;
         public int LifeTime { get; set; } = 100 * 24 * 60 * 60;
         public int MaxLifeTime { get; set; } = 100 * 24 * 60 * 60;
 
@@ -74,6 +76,12 @@ namespace Kessleract {
             if (node.HasValue("MaxLandedVesselsPerBody")) {
                 MaxLandedVesselsPerBody = int.Parse(node.GetValue("MaxLandedVesselsPerBody"));
             }
+            if (node.HasValue("MinOrbitalVesselDistanceMeters")) {
+                MinOrbitalVesselDistanceMeters = double.Parse(node.GetValue("MinOrbitalVesselDistanceMeters"));
+            }
+            if (node.HasValue("MinLandedVesselDistanceMeters")) {
+                MinLandedVesselDistanceMeters = double.Parse(node.GetValue("MinLandedVesselDistanceMeters"));
+            }
             if (node.HasValue("LifeTime")) {
                 LifeTime = int.Parse(node.GetValue("LifeTime"));
             }
@@ -96,6 +104,8 @@ namespace Kessleract {
             RadarPreview.Save(node);
             node.AddValue("MaxAbandonedVehiclesPerBody", MaxOrbitingVesselsPerBody);
             node.AddValue("MaxLandedVesselsPerBody", MaxLandedVesselsPerBody);
+            node.AddValue("MinOrbitalVesselDistanceMeters", MinOrbitalVesselDistanceMeters);
+            node.AddValue("MinLandedVesselDistanceMeters", MinLandedVesselDistanceMeters);
             node.AddValue("LifeTime", LifeTime);
             node.AddValue("MaxLifeTime", MaxLifeTime);
         }
