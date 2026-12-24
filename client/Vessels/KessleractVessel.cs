@@ -1,12 +1,11 @@
 namespace Kessleract {
     // KSP attaches this to every vessel and saves it with the vessel
     public class KessleractVessel : VesselModule {
-        public const int NoHash = 0;
+        public const string HashKey = "hash";
 
-        [KSPField(isPersistant = true)]
-        public int hash = NoHash;
+        public int? Hash { get; private set; }
 
-        public bool IsAbandoned => hash != NoHash;
+        public bool IsAbandoned => Hash.HasValue;
 
         public static KessleractVessel Of(Vessel vessel) {
             return vessel.FindVesselModuleImplementing<KessleractVessel>();
@@ -14,16 +13,27 @@ namespace Kessleract {
 
         public static void LoadAbandoned(ProtoVessel protoVessel, int hash) {
             protoVessel.Load(HighLogic.CurrentGame.flightState);
-            Of(protoVessel.vesselRef).hash = hash;
+            Of(protoVessel.vesselRef).Hash = hash;
         }
 
         public void MakeOwned() {
             if (!IsAbandoned) {
                 return;
             }
-            Log.Info($"Taking ownership over {Vessel.vesselName} ({hash})");
-            hash = NoHash;
+            Log.Info($"Taking ownership over {Vessel.vesselName} ({Hash})");
+            Hash = null;
             Vessel.DiscoveryInfo.SetLevel(DiscoveryLevels.Owned);
+        }
+
+        // KSP does not support nullable fields
+        protected override void OnLoad(ConfigNode node) {
+            Hash = node.HasValue(HashKey) ? int.Parse(node.GetValue(HashKey)) : (int?)null;
+        }
+
+        protected override void OnSave(ConfigNode node) {
+            if (Hash.HasValue) {
+                node.AddValue(HashKey, Hash.Value);
+            }
         }
     }
 }

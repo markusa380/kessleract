@@ -31,12 +31,12 @@ namespace Kessleract {
             TryParseHash(vessel.GetValue("name"), out var hash);
             vessel.SetValue("name", FromProtobuf.AbandonedVesselName);
             if (!IsOwned(vessel)) {
-                vessel.GetNode("VESSELMODULES").AddNode(nameof(KessleractVessel)).AddValue(nameof(KessleractVessel.hash), hash);
+                vessel.GetNode("VESSELMODULES").AddNode(nameof(KessleractVessel)).AddValue(KessleractVessel.HashKey, hash);
             }
         }
 
         private static bool TryParseHash(string name, out int hash) {
-            hash = KessleractVessel.NoHash;
+            hash = default;
             return name.StartsWith(LegacyPrefix) && int.TryParse(name.Substring(LegacyPrefix.Length), out hash);
         }
 

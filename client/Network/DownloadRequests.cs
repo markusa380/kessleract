@@ -26,7 +26,7 @@ namespace Kessleract {
                 Take = take
             };
             // Vessels of all bodies, because a vessel may have left the body it was downloaded for
-            request.ExcludedHashes.AddRange(FlightGlobals.Vessels.Select(KessleractVessel.Of).Where(vessel => vessel.IsAbandoned).Select(vessel => vessel.hash));
+            request.ExcludedHashes.AddRange(FlightGlobals.Vessels.Select(KessleractVessel.Of).Where(vessel => vessel.IsAbandoned).Select(vessel => vessel.Hash.Value));
             request.AllowableParts.AddRange(PartLoader.LoadedPartsList.Where(part => part.amountAvailable > 0).Select(part => part.name));
             return request;
         }

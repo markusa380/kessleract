@@ -97,7 +97,7 @@ namespace Kessleract {
         }
 
         public void StartVoteOnVessel(Vessel vessel, bool upvote, Action onSuccess, Action<string> onFailure) {
-            var vesselHash = KessleractVessel.Of(vessel).hash;
+            var vesselHash = KessleractVessel.Of(vessel).Hash.Value;
             Log.Info($"Voting on abandoned vessel {vesselHash}, upvote: {upvote}");
             var requestBody = new Pb.VoteRequest {
                 BodySpec = ToProtobuf.To(vessel.mainBody),
