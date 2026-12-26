@@ -4,19 +4,19 @@ using UnityEngine;
 using UnityEngine.UI;
 
 namespace Kessleract {
-    // The radar preview of one vessel inside a map context menu, seen from the active vessel
-    public class RadarPreviewDisplay : IDisposable {
+    // The preview of one vessel inside a map context menu, seen from the active vessel
+    public class PreviewDisplay : IDisposable {
         private const float DisplaySize = 200;
 
         private readonly Vessel vessel;
-        private readonly RadarPreview preview;
+        private readonly Preview preview;
         private readonly RawImage picture;
         private readonly DialogGUILabel caption;
         private float? crossSectionSquareMeters;
 
-        public RadarPreviewDisplay(PopupDialog dialog, Vessel vessel) {
+        public PreviewDisplay(PopupDialog dialog, Vessel vessel) {
             this.vessel = vessel;
-            preview = new RadarPreview(vessel);
+            preview = new Preview(vessel);
 
             var firstOption = dialog.dialogToDisplay.Options[0].uiItem.transform;
             var optionsLayout = firstOption.parent;
@@ -28,12 +28,12 @@ namespace Kessleract {
         public bool CanRefresh => vessel != null && picture != null && FlightGlobals.ActiveVessel != null;
 
         public void Refresh() {
-            var settings = KessleractConfig.Settings.RadarPreview;
-            var radar = FlightGlobals.ActiveVessel;
-            var line = vessel.GetWorldPos3D() - radar.GetWorldPos3D();
-            var image = LineOfSight.IsBlocked(radar, vessel)
-                ? RadarPreview.Nothing(line.magnitude, settings)
-                : preview.Render(line, UpDirection(), settings);
+            var settings = KessleractConfig.Settings.Preview;
+            var viewer = FlightGlobals.ActiveVessel;
+            var line = vessel.GetWorldPos3D() - viewer.GetWorldPos3D();
+            var image = LineOfSight.IsBlocked(viewer, vessel)
+                ? Preview.Nothing(line.magnitude, settings)
+                : preview.Render(line, UpDirection(), Sunlight(), settings);
 
             Show(image.Texture);
             crossSectionSquareMeters = image.CrossSectionSquareMeters;
@@ -52,6 +52,10 @@ namespace Kessleract {
             return vessel.Landed ? (Vector3)(vessel.GetWorldPos3D() - body.position).normalized : body.transform.up;
         }
 
+        private Vector3? Sunlight() {
+            return LineOfSight.IsInShadow(vessel) ? (Vector3?)null : (Planetarium.fetch.Sun.position - vessel.GetWorldPos3D()).normalized;
+        }
+
         private void Show(Texture2D texture) {
             UnityEngine.Object.Destroy(picture.texture);
             picture.texture = texture;
@@ -59,7 +63,7 @@ namespace Kessleract {
 
         private static RawImage AddPicture(Transform layout, int index) {
             // The menu's layout stretches its children to the menu width, so the image keeps its square shape inside a stretched slot
-            var slot = new GameObject("KessleractRadarPreview", typeof(RectTransform)) { layer = layout.gameObject.layer };
+            var slot = new GameObject("KessleractPreview", typeof(RectTransform)) { layer = layout.gameObject.layer };
             slot.transform.SetParent(layout, false);
             slot.transform.SetSiblingIndex(index);
             var slotLayout = slot.AddComponent<LayoutElement>();
@@ -81,7 +85,7 @@ namespace Kessleract {
         private DialogGUILabel AddCaption(Transform layout, int index) {
             var layouts = new Stack<Transform>();
             layouts.Push(layout);
-            var caption = new DialogGUILabel(() => $"Radar cross section: {CrossSectionText(crossSectionSquareMeters)}");
+            var caption = new DialogGUILabel(() => $"Cross section: {CrossSectionText(crossSectionSquareMeters)}");
             caption.Create(ref layouts, MapView.OrbitIconsTextSkinDef);
             caption.uiItem.transform.SetSiblingIndex(index);
             return caption;

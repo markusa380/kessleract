@@ -12,6 +12,11 @@ namespace Kessleract {
                 || b.Landed && IsBlockedByTerrain(b, a);
         }
 
+        public static bool IsInShadow(Vessel vessel) {
+            var sun = Planetarium.fetch.Sun;
+            return FlightGlobals.Bodies.Any(body => body != sun && IsBlockedByBody(body, vessel.GetWorldPos3D(), sun.position));
+        }
+
         private static bool IsBlockedByBody(CelestialBody body, Vector3d start, Vector3d end) {
             var occluder = new OccluderHorizonCulling(body.transform, body.Radius, body.Radius, body.Radius);
             occluder.Update();

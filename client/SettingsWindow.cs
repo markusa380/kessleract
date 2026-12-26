@@ -19,6 +19,7 @@ namespace Kessleract {
         private readonly Texture resetIcon = GameDatabase.Instance.GetTexture("KessleractClient/Textures/refresh", false);
         private readonly HashSet<SettingGroup> expandedGroups = new HashSet<SettingGroup>();
         private readonly Action drawFooter;
+        private Setting openDropdown;
 
         private Styles styles;
         private string tooltip = "";
@@ -108,11 +109,30 @@ namespace Kessleract {
             GUILayout.EndVertical();
         }
 
-        private static string Input(Setting setting) {
+        private string Input(Setting setting) {
             var width = GUILayout.Width(InputColumnWidth);
-            return setting is Setting<bool>
-                ? GUILayout.Toggle(bool.Parse(setting.Draft), "", width).ToString()
-                : GUILayout.TextField(setting.Draft, width);
+            switch (setting) {
+                case Setting<bool> _: return GUILayout.Toggle(bool.Parse(setting.Draft), "", width).ToString();
+                case IChoiceSetting choice: return Dropdown(setting, choice.Choices, width);
+                default: return GUILayout.TextField(setting.Draft, width);
+            }
+        }
+
+        private string Dropdown(Setting setting, IEnumerable<string> choices, GUILayoutOption width) {
+            var isOpen = openDropdown == setting;
+            var selected = setting.Draft;
+            GUILayout.BeginVertical(width);
+            if (GUILayout.Button($"{setting.Draft} {(isOpen ? "▲" : "▼")}")) {
+                openDropdown = isOpen ? null : setting;
+            }
+            foreach (var choice in isOpen ? choices : Enumerable.Empty<string>()) {
+                if (GUILayout.Button(choice, GUI.skin.box, GUILayout.ExpandWidth(true))) {
+                    selected = choice;
+                    openDropdown = null;
+                }
+            }
+            GUILayout.EndVertical();
+            return selected;
         }
 
         private static float RowWidth =>

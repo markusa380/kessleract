@@ -26,6 +26,10 @@ namespace Kessleract {
             return Added(new Setting<T>(key, title, description, defaultValue));
         }
 
+        protected ChoiceSetting<T> DefineChoice<T>(string key, string title, T defaultValue, string description) where T : struct, Enum {
+            return Added(new ChoiceSetting<T>(key, title, description, defaultValue));
+        }
+
         protected NumberSetting<T> DefineNumber<T>(
                 string key,
                 string title,

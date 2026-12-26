@@ -8,10 +8,10 @@ namespace Kessleract {
         public readonly DiscoverySettings Discovery = new DiscoverySettings();
         public readonly ResourceLevelSettings ResourceLevels = new ResourceLevelSettings();
         public readonly LootSettings Loot = new LootSettings();
-        public readonly RadarPreviewSettings RadarPreview = new RadarPreviewSettings();
+        public readonly PreviewSettings Preview = new PreviewSettings();
 
         public IEnumerable<SettingGroup> Groups => new SettingGroup[] {
-            General, OrbitalVessels, LandedVessels, Discovery, ResourceLevels, Loot, RadarPreview
+            General, OrbitalVessels, LandedVessels, Discovery, ResourceLevels, Loot, Preview
         };
     }
 }

@@ -76,11 +76,11 @@ namespace Kessleract {
             }
         }
 
-        private static T Parse(string text) {
+        protected virtual T Parse(string text) {
             return (T)Convert.ChangeType(text.Trim(), typeof(T), CultureInfo.InvariantCulture);
         }
 
-        protected static string ToText(T value) {
+        protected virtual string ToText(T value) {
             return Convert.ToString(value, CultureInfo.InvariantCulture);
         }
 

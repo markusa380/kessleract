@@ -1,8 +1,9 @@
 using System;
 
 namespace Kessleract {
-    public class RadarPreviewSettings : SettingGroup {
+    public class PreviewSettings : SettingGroup {
         public readonly Setting<bool> Enabled;
+        public readonly ChoiceSetting<PreviewStyle> Style;
         public readonly NumberSetting<float> RefreshIntervalSeconds;
         public readonly NumberSetting<int> MaximumResolution;
         public readonly NumberSetting<float> MaximumResolutionDistanceKilometers;
@@ -10,19 +11,25 @@ namespace Kessleract {
         public readonly NumberSetting<float> MinimumResolutionDistanceKilometers;
         public readonly NumberSetting<float> ReferenceFrameSizeMeters;
         public readonly NumberSetting<float> MarginFraction;
-        public readonly NumberSetting<float> MinimumReturn;
-        public readonly NumberSetting<float> MaximumReturn;
+        public readonly NumberSetting<float> MinimumBrightness;
+        public readonly NumberSetting<float> MaximumBrightness;
         public readonly NumberSetting<float> NoiseMean;
         public readonly NumberSetting<float> BloomStrength;
         public readonly NumberSetting<float> BloomSigmaPixels;
         public readonly NumberSetting<float> ScanlineBrightness;
 
-        public RadarPreviewSettings() : base("Radar Preview", nodeName: "RADAR_PREVIEW") {
+        public PreviewSettings() : base("Preview", nodeName: "RADAR_PREVIEW") {
             Enabled = Define(
                 key: "Enabled",
                 title: "Show preview",
                 defaultValue: true,
-                description: "Shows a radar image of an abandoned vessel when you click it in the map view during a flight."
+                description: "Shows an image of an abandoned vessel when you click it in the map view during a flight."
+            );
+            Style = DefineChoice(
+                key: "Style",
+                title: "Style",
+                defaultValue: PreviewStyle.Radar,
+                description: "Radar shows the shape of the vessel in green. Optical Monochrome and Optical Color show the real textures of its parts, lit by the sun, in shades of gray or in color. All other settings apply to each style."
             );
             RefreshIntervalSeconds = DefineNumber(
                 key: "RefreshIntervalSeconds",
@@ -80,23 +87,23 @@ namespace Kessleract {
                 maximum: 0.45f,
                 description: "Empty space on each side of the vessel, as a fraction of the width of the image."
             );
-            MinimumReturn = DefineNumber(
+            MinimumBrightness = DefineNumber(
                 key: "MinimumReturn",
-                title: "Min return",
+                title: "Min brightness",
                 defaultValue: 0.3f,
                 minimum: 0f,
                 maximum: 1f,
-                upperBound: () => MaximumReturn,
-                description: "Brightness of surfaces that are seen edge-on, from 0 for black to 1 for full brightness."
+                upperBound: () => MaximumBrightness,
+                description: "Brightness of surfaces that are seen edge-on, or that are in shadow in the optical styles, from 0 for black to 1 for full brightness."
             );
-            MaximumReturn = DefineNumber(
+            MaximumBrightness = DefineNumber(
                 key: "MaximumReturn",
-                title: "Max return",
+                title: "Max brightness",
                 defaultValue: 0.9f,
                 minimum: 0f,
                 maximum: 1f,
-                lowerBound: () => MinimumReturn,
-                description: "Brightness of surfaces that directly face the active vessel, from 0 for black to 1 for full brightness."
+                lowerBound: () => MinimumBrightness,
+                description: "Brightness of surfaces that directly face the active vessel, or the sun in the optical styles, from 0 for black to 1 for full brightness."
             );
             NoiseMean = DefineNumber(
                 key: "NoiseMean",
