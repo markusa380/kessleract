@@ -4,14 +4,12 @@ using System.Linq;
 
 namespace Kessleract {
     public static class Loot {
-        private const double FilledSlotProbability = 0.25;
-
-        public static void AddTo(ProtoVessel vessel, System.Random random) {
+        public static void AddTo(ProtoVessel vessel, System.Random random, double chancePerSlot) {
             var items = PartLoader.LoadedPartsList.Where(IsLoot).ToList();
             foreach (var part in vessel.protoPartSnapshots) {
                 var container = part.partPrefab.FindModuleImplementing<ModuleInventoryPart>();
                 if (container != null) {
-                    Store(PickItems(container, items, random), part);
+                    Store(PickItems(container, items, random, chancePerSlot), part);
                 }
             }
         }
@@ -20,13 +18,18 @@ namespace Kessleract {
             return item.category == PartCategories.Cargo && item.partPrefab.isCargoPart() && VolumeOf(item) >= 0;
         }
 
-        private static List<StoredPart> PickItems(ModuleInventoryPart container, List<AvailablePart> items, System.Random random) {
+        private static List<StoredPart> PickItems(
+                ModuleInventoryPart container,
+                List<AvailablePart> items,
+                System.Random random,
+                double chancePerSlot
+            ) {
             var freeVolume = container.HasPackedVolumeLimit ? container.packedVolumeLimit : float.PositiveInfinity;
             var freeMass = container.HasMassLimit ? container.massLimit : float.PositiveInfinity;
             var picked = new List<StoredPart>();
 
             for (var slot = 0; slot < container.InventorySlots; slot++) {
-                if (random.NextDouble() >= FilledSlotProbability) {
+                if (random.NextDouble() >= chancePerSlot) {
                     continue;
                 }
 
