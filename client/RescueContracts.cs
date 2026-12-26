@@ -19,7 +19,7 @@ namespace Kessleract {
         }
 
         private void OnContractAccepted(Contract contract) {
-            if (!KessleractConfig.Instance.DownloadForRescueContractsEnabled || !(contract is RecoverAsset rescue) || RequiresPart(rescue)) {
+            if (!KessleractConfig.Settings.General.DownloadForRescueContractsEnabled || !(contract is RecoverAsset rescue) || RequiresPart(rescue)) {
                 return;
             }
             var kerbal = rescue.RecoveryKerbal;

@@ -13,9 +13,13 @@ namespace Kessleract {
 
         public int MissingVessels => Limit - FlightGlobals.Vessels.Count(IsExisting);
 
-        private int Limit => Landed ? KessleractConfig.Instance.MaxLandedVesselsPerBody : KessleractConfig.Instance.MaxOrbitingVesselsPerBody;
+        private int Limit => Landed ? KessleractConfig.Settings.LandedVessels.MaxPerBody : KessleractConfig.Settings.OrbitalVessels.MaxPerBody;
 
-        private bool IsEnabled => Landed ? KessleractConfig.Instance.DownloadLandedEnabled : KessleractConfig.Instance.DownloadOrbitalEnabled;
+        private bool IsEnabled => Landed ? IsLandedEnabled : KessleractConfig.Settings.OrbitalVessels.DownloadEnabled;
+
+        private bool IsLandedEnabled =>
+            KessleractConfig.Settings.LandedVessels.DownloadEnabled
+            && (KessleractConfig.Settings.LandedVessels.HomePlanetIncluded || !Body.isHomeWorld);
 
         private bool IsExisting(Vessel vessel) {
             return KessleractVessel.Of(vessel).IsAbandoned && vessel.mainBody == Body && vessel.LandedOrSplashed == Landed;

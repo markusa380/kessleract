@@ -17,7 +17,7 @@ namespace Kessleract {
         private float nextRefreshTime;
 
         public void Update() {
-            var menu = MapView.MapIsEnabled && KessleractConfig.Instance.RadarPreview.Enabled ? CurrentContextMenu() : null;
+            var menu = MapView.MapIsEnabled && KessleractConfig.Settings.RadarPreview.Enabled ? CurrentContextMenu() : null;
             try {
                 if (menu != handledMenu) {
                     handledMenu = menu;
@@ -53,7 +53,7 @@ namespace Kessleract {
             if (display.CanRefresh) {
                 display.Refresh();
             }
-            nextRefreshTime = Time.unscaledTime + KessleractConfig.Instance.RadarPreview.ClampedRefreshIntervalSeconds;
+            nextRefreshTime = Time.unscaledTime + KessleractConfig.Settings.RadarPreview.RefreshIntervalSeconds;
         }
 
         private void CloseDisplay() {

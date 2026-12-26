@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>Kessleract</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\client\Settings\*.cs" LinkBase="Settings" />
+    <EmbeddedResource Include="settings.css" LogicalName="settings.css" />
+  </ItemGroup>
+</Project>

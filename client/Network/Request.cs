@@ -76,7 +76,7 @@ namespace Kessleract {
         private static UnityWebRequest CreateRequest(string path, IMessage requestBody, out string failure) {
             failure = null;
             try {
-                var request = new UnityWebRequest(KessleractConfig.Instance.ServerUrl + path, "POST") {
+                var request = new UnityWebRequest(KessleractConfig.Settings.General.ServerUrl + path, "POST") {
                     uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(JsonFormatter.Default.Format(requestBody))),
                     downloadHandler = new DownloadHandlerBuffer()
                 };

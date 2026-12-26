@@ -29,9 +29,9 @@ namespace Kessleract {
         public void Update() {
             timeToUpload -= Time.deltaTime;
 
-            if (KessleractConfig.Instance.UploadEnabled) {
+            if (KessleractConfig.Settings.General.UploadEnabled) {
                 if (timeToUpload <= 0.0) {
-                    timeToUpload = KessleractConfig.Instance.UploadIntervalSeconds;
+                    timeToUpload = KessleractConfig.Settings.General.UploadIntervalSeconds;
                     var vessel = FlightGlobals.ActiveVessel;
                     if (vessel != null) {
                         var problem = CheckForUploadProblem(vessel);
@@ -40,7 +40,7 @@ namespace Kessleract {
                         }
                         else {
                             LastUpload = new UploadStatus.Skipped(problem);
-                            timeToUpload = KessleractConfig.Instance.BlockedUploadCheckIntervalSeconds;
+                            timeToUpload = KessleractConfig.Settings.General.BlockedUploadCheckIntervalSeconds;
                         }
                     }
                 }

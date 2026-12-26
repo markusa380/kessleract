@@ -56,7 +56,7 @@ namespace Kessleract {
             }
             var toVessel = Quaternion.Inverse(vessel.transform.rotation);
             var frame = FrameOf(draws, toVessel * lineOfSight.normalized, toVessel * up);
-            var halfExtent = HalfExtent(frame, settings.ClampedMarginFraction);
+            var halfExtent = HalfExtent(frame, settings.MarginFraction);
             var size = settings.ResolutionAt(lineOfSight.magnitude, 2 * halfExtent);
             var facing = RenderFacing(draws, frame, halfExtent, size);
             var pixelSize = 2 * halfExtent / size;
@@ -193,7 +193,7 @@ namespace Kessleract {
             var glowing = WithBloom(received, settings);
             var pixels = new Color[size * size];
             for (var y = 0; y < size; y++) {
-                var scanline = y % 2 == 0 ? 1 : settings.ScanlineBrightness;
+                var scanline = y % 2 == 0 ? 1 : settings.ScanlineBrightness.Value;
                 for (var x = 0; x < size; x++) {
                     pixels[y * size + x] = Phosphor(Mathf.Clamp01(glowing[x, y] * scanline));
                 }
@@ -216,9 +216,9 @@ namespace Kessleract {
 
         // Bloom as scattering: a share of each pixel's light is spread to its neighbours rather than added, so overall brightness is conserved
         private static float[,] WithBloom(float[,] signal, RadarPreviewSettings settings) {
-            var kernel = GaussianKernel(settings.ClampedBloomSigmaPixels);
+            var kernel = GaussianKernel(settings.BloomSigmaPixels);
             var scattered = Blurred(Blurred(signal, kernel, 1, 0), kernel, 0, 1);
-            var share = settings.ClampedBloomStrength;
+            var share = settings.BloomStrength;
             return Generate(signal.GetLength(0), (x, y) => (1 - share) * signal[x, y] + share * scattered[x, y]);
         }
 

@@ -1,6 +1,7 @@
 # Builds the client of a published GitHub release, attaches it to the release
 # and uploads it to SpaceDock. The tag is the version, e.g. 0.0.12, and the
-# release notes are the changelog.
+# release notes are the changelog. Also publishes the settings page of that
+# version to GitHub Pages.
 name: Release
 
 on:
@@ -58,3 +59,27 @@ jobs:
             --form-string "game-version=1.12.5" \
             --form-string "notify-followers=yes" \
             -F "zipball=@client/Kessleract.zip"
+
+  settings-page:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}settings/
+    env:
+      VERSION: ${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: cachix/install-nix-action@v31
+
+      - name: Generate the settings page
+        run: nix develop --command dotnet run --project settings-page -- "$VERSION" _site/settings/index.html
+
+      - uses: actions/upload-pages-artifact@v5
+
+      - id: deployment
+        uses: actions/deploy-pages@v5

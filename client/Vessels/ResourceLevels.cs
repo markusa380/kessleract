@@ -18,7 +18,7 @@ namespace Kessleract {
 
         // With the default settings, most vessels are almost empty, with areas that contain more than others
         public static void Deplete(ProtoVessel vessel, System.Random random, ResourceLevelSettings settings) {
-            var vesselLevel = NextWeibull(random, settings.AverageVesselLevelPercent / 100, settings.ClampedVesselLevelSkew);
+            var vesselLevel = NextWeibull(random, settings.AverageVesselLevelPercent / 100, settings.VesselLevelSkew);
             var noiseOffset = new Vector3d(random.NextDouble(), random.NextDouble(), random.NextDouble()) * NoiseOffsetRange;
             var wavelength = Math.Max(SizeOf(vessel) * settings.PartVariationWavelengthPercent / 100, MinimumWavelengthMeters);
 

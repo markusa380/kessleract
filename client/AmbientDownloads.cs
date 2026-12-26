@@ -25,7 +25,7 @@ namespace Kessleract {
         public void Update() {
             timeToDownload -= Time.deltaTime;
             if (timeToDownload <= 0.0 && DownloadingBody == null && KessleractConfig.Instance.AnyAmbientDownloadEnabled) {
-                timeToDownload = KessleractConfig.Instance.DownloadIntervalSeconds;
+                timeToDownload = KessleractConfig.Settings.General.DownloadIntervalSeconds;
                 StartCoroutine(DownloadNextTargetCoroutine());
             }
         }
@@ -46,7 +46,7 @@ namespace Kessleract {
             DownloadingBody = body;
             foreach (var target in DownloadTarget.MissingFor(body)) {
                 yield return DownloadCoroutine(target);
-                yield return new WaitForSeconds((float)KessleractConfig.Instance.DownloadIntervalSeconds);
+                yield return new WaitForSeconds((float)KessleractConfig.Settings.General.DownloadIntervalSeconds);
             }
             DownloadingBody = null;
         }
@@ -97,13 +97,13 @@ namespace Kessleract {
         }
 
         private static void FillWithResources(ProtoVessel protoVessel, int hash) {
-            var config = KessleractConfig.Instance;
+            var settings = KessleractConfig.Settings;
             var random = new System.Random(hash);
-            if (config.ResourceLevels.DepletionEnabled) {
-                ResourceLevels.Deplete(protoVessel, random, config.ResourceLevels);
+            if (settings.ResourceLevels.DepletionEnabled) {
+                ResourceLevels.Deplete(protoVessel, random, settings.ResourceLevels);
             }
-            if (config.LootEnabled) {
-                Loot.AddTo(protoVessel, random, config.LootChancePerSlotPercent / 100);
+            if (settings.Loot.LootEnabled) {
+                Loot.AddTo(protoVessel, random, settings.Loot.LootChancePerSlotPercent / 100);
             }
         }
 
@@ -131,13 +131,13 @@ namespace Kessleract {
                 return "it is too close to a launch site";
             }
             var closeVessel = FlightGlobals.Vessels.FirstOrDefault(vessel =>
-                vessel.LandedOrSplashed && vessel.mainBody == body && location.DistanceTo(SurfaceLocation.Of(vessel)) < KessleractConfig.Instance.MinLandedVesselDistanceMeters
+                vessel.LandedOrSplashed && vessel.mainBody == body && location.DistanceTo(SurfaceLocation.Of(vessel)) < KessleractConfig.Settings.LandedVessels.MinDistanceMeters
             );
             return closeVessel == null ? null : $"it is too close to another vessel ({closeVessel.vesselName})";
         }
 
         private static void LoadIntoGame(ProtoVessel protoVessel, int hash, int bodyId) {
-            if (KessleractConfig.Instance.DiscoveryModeEnabled) {
+            if (KessleractConfig.Settings.Discovery.DiscoveryModeEnabled) {
                 protoVessel.discoveryInfo = CreateDiscoveryInfo();
             }
 
@@ -156,8 +156,8 @@ namespace Kessleract {
         }
 
         private static double RandomLifeTimeSeconds() {
-            var config = KessleractConfig.Instance;
-            var kerbinDays = UtilMath.Lerp(config.MinLifeTimeKerbinDays, config.MaxLifeTimeKerbinDays, UnityEngine.Random.value);
+            var settings = KessleractConfig.Settings;
+            var kerbinDays = UtilMath.Lerp(settings.Discovery.MinLifeTimeKerbinDays, settings.Discovery.MaxLifeTimeKerbinDays, UnityEngine.Random.value);
             return kerbinDays * KERBIN_DAY_SECONDS;
         }
 
@@ -173,7 +173,7 @@ namespace Kessleract {
 
                 var distance = (relativePos - vesselRelativePos).magnitude;
 
-                if (distance < KessleractConfig.Instance.MinOrbitalVesselDistanceMeters) {
+                if (distance < KessleractConfig.Settings.OrbitalVessels.MinDistanceMeters) {
                     Log.Info($"Not loading abandoned vessel {uniqueVessel.Hash} because it is too close to another vessel ({vessel.vesselName} - {distance}m)");
                     isSafeOrbit = false;
                     break;

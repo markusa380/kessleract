@@ -8,7 +8,7 @@ namespace Kessleract {
                 request.Landed = new Pb.Landed { TerrainDetail = TerrainDetail.Of(target.Body) };
             }
             else {
-                request.Orbiting = new Pb.Orbiting { Lenient = KessleractConfig.Instance.AllowLenientDownloadForAmbientOrbital };
+                request.Orbiting = new Pb.Orbiting { Lenient = KessleractConfig.Settings.OrbitalVessels.LenientDownloadEnabled };
             }
             return request;
         }

@@ -1,0 +1,77 @@
+body {
+  margin: 0;
+  background: #0b1020;
+  color: #e6e8ee;
+  font: 1rem/1.55 system-ui, sans-serif;
+}
+
+main {
+  max-width: 56rem;
+  margin: 0 auto;
+  padding: 3rem 1.5rem 5rem;
+}
+
+h1 {
+  margin: 0;
+  font-size: 2rem;
+}
+
+h2 {
+  margin: 3rem 0 0;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid #2c3550;
+  font-size: 1.25rem;
+}
+
+p {
+  max-width: 42rem;
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+}
+
+a {
+  color: #7fb4ff;
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+dl {
+  margin: 0;
+}
+
+.setting {
+  display: grid;
+  grid-template-columns: 15rem 1fr;
+  gap: 0.25rem 2rem;
+  padding: 1rem 0;
+  border-bottom: 1px solid #1a2238;
+}
+
+dt {
+  font-weight: 600;
+}
+
+dd {
+  margin: 0;
+}
+
+.limits {
+  display: block;
+  color: #9aa3b8;
+  font-size: 0.875rem;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 40rem) {
+  .setting {
+    grid-template-columns: 1fr;
+  }
+}

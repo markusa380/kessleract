@@ -1,6 +1,5 @@
 using System;
 using System.Collections;
-using System.Globalization;
 using UnityEngine;
 using KSP.UI.Screens;
 using static KSP.UI.Screens.ApplicationLauncher;
@@ -24,19 +23,15 @@ namespace Kessleract {
         private bool open = false;
 
         // true when the respective window is opened
-        private bool settingsOpen = false;
         private bool debugMenuOpen = false;
 
         private ApplicationLauncherButton toolbarButton;
         private readonly int mainGuid = Guid.NewGuid().GetHashCode();
-        private readonly int settingsGuid = Guid.NewGuid().GetHashCode();
         private readonly int debugMenuGuid = Guid.NewGuid().GetHashCode();
         private Rect mainRect = new Rect(400, 100, 300, 0);
         private const float MainWindowWidth = 300;
-        private Rect settingsRect = new Rect(740, 100, 200, 0);
-        private const float LabelColumnWidth = 300;
-        private const float InputColumnWidth = 180;
-        private Rect debugMenuRect = new Rect(1270, 100, 200, 0);
+        private SettingsWindow settingsWindow;
+        private Rect debugMenuRect = new Rect(1200, 100, 200, 0);
 
         private readonly Texture icon = GameDatabase.Instance.GetTexture("KessleractClient/Textures/logo", false);
         private readonly Texture settingsIcon = GameDatabase.Instance.GetTexture("KessleractClient/Textures/options_w", false);
@@ -45,10 +40,12 @@ namespace Kessleract {
         private bool vesselInfoOutdated = true;
         private bool vesselInfoFetching = false;
         private string vesselInfoText = "";
-        private readonly Dictionary<string, string> fieldTexts = new Dictionary<string, string>();
-        private readonly HashSet<string> expandedGroups = new HashSet<string>();
         private readonly Dictionary<Vessel, string> voteStatuses = new Dictionary<Vessel, string>();
         private GUIStyle headerStyle;
+
+        public void Awake() {
+            settingsWindow = new SettingsWindow(DrawDebugMenuToggle);
+        }
 
         public IEnumerator Start() {
             Instance = this;
@@ -101,7 +98,7 @@ namespace Kessleract {
         }
 
         private bool IsSettingsShown() {
-            return visible && settingsOpen;
+            return visible && settingsWindow.IsOpen;
         }
 
         public void OnGUI() {
@@ -114,7 +111,7 @@ namespace Kessleract {
                 mainRect = GUILayout.Window(mainGuid, mainRect, MainWindowFunction, "Kessleract");
             }
             if (IsSettingsShown()) {
-                settingsRect = GUILayout.Window(settingsGuid, settingsRect, SettingsWindowFunction, "Kessleract Settings");
+                settingsWindow.Draw();
             }
             if (IsDebugMenuShown()) {
                 debugMenuRect = GUILayout.Window(debugMenuGuid, debugMenuRect, DebugMenuWindowFunction, "Kessleract Debug Menu");
@@ -129,7 +126,7 @@ namespace Kessleract {
                 yield return mainRect;
             }
             if (IsSettingsShown()) {
-                yield return settingsRect;
+                yield return settingsWindow.Rect;
             }
             if (IsDebugMenuShown()) {
                 yield return debugMenuRect;
@@ -155,16 +152,15 @@ namespace Kessleract {
             GUILayout.BeginHorizontal();
             GUILayout.FlexibleSpace();
             if (GUILayout.Button(settingsIcon, GUILayout.Width(24), GUILayout.Height(24))) {
-                settingsOpen = true;
+                settingsWindow.IsOpen = true;
             }
             GUILayout.EndHorizontal();
 
-            var config = KessleractConfig.Instance;
             Section("Status", () => {
                 if (HighLogic.LoadedSceneIsFlight) {
-                    GUILayout.Label(UploadStatusText(config.UploadEnabled, Client.Instance.LastUpload));
+                    GUILayout.Label(UploadStatusText(KessleractConfig.Settings.General.UploadEnabled, Client.Instance.LastUpload));
                 }
-                GUILayout.Label(DownloadStatusText(config.AnyAmbientDownloadEnabled, AmbientDownloads.Instance.LastDownload));
+                GUILayout.Label(DownloadStatusText(KessleractConfig.Instance.AnyAmbientDownloadEnabled, AmbientDownloads.Instance.LastDownload));
             });
             if (HighLogic.LoadedSceneIsFlight) {
                 VesselSections();
@@ -310,70 +306,6 @@ namespace Kessleract {
             }
         }
 
-        private void SettingsWindowFunction(int windowID) {
-            GUILayout.BeginVertical();
-            if (CloseButton()) {
-                settingsOpen = false;
-            }
-
-            var config = KessleractConfig.Instance;
-            Group("General", () => {
-                config.UploadEnabled = ToggleRow("Enable uploading of active vessel", config.UploadEnabled);
-                config.DownloadOrbitalEnabled = ToggleRow("Enable downloading of orbital ambient vessels", config.DownloadOrbitalEnabled);
-                config.AllowLenientDownloadForAmbientOrbital = ToggleRow("Allow lenient download for orbital ambient vessels", config.AllowLenientDownloadForAmbientOrbital);
-                config.MaxOrbitingVesselsPerBody = IntRow("Max orbital ambient vessels per body", config.MaxOrbitingVesselsPerBody);
-                config.MinOrbitalVesselDistanceMeters = DoubleRow("Min orbital ambient vessel distance (m)", config.MinOrbitalVesselDistanceMeters);
-                config.DownloadLandedEnabled = ToggleRow("Enable downloading of landed ambient vessels", config.DownloadLandedEnabled);
-                config.MaxLandedVesselsPerBody = IntRow("Max landed ambient vessels per body", config.MaxLandedVesselsPerBody);
-                config.MinLandedVesselDistanceMeters = DoubleRow("Min landed ambient vessel distance (m)", config.MinLandedVesselDistanceMeters);
-                config.DownloadForRescueContractsEnabled = ToggleRow("Enable replacing rescue contract vessels", config.DownloadForRescueContractsEnabled);
-                config.ServerUrl = TextRow("Server URL", config.ServerUrl);
-                config.UploadIntervalSeconds = DoubleRow("Upload interval (seconds)", config.UploadIntervalSeconds);
-                config.BlockedUploadCheckIntervalSeconds = DoubleRow("Blocked upload check interval (seconds)", config.BlockedUploadCheckIntervalSeconds);
-                config.DownloadIntervalSeconds = DoubleRow("Download interval (seconds)", config.DownloadIntervalSeconds);
-            });
-            Group("Discovery", () => {
-                config.DiscoveryModeEnabled = ToggleRow("Enable discovery mode", config.DiscoveryModeEnabled);
-                config.MinLifeTimeKerbinDays = DoubleRow("Min life time (Kerbin days)", config.MinLifeTimeKerbinDays);
-                config.MaxLifeTimeKerbinDays = DoubleRow("Max life time (Kerbin days)", config.MaxLifeTimeKerbinDays);
-            });
-            Group("Resources", () => {
-                var levels = config.ResourceLevels;
-                levels.DepletionEnabled = ToggleRow("Partially deplete resources in ambient vessels", levels.DepletionEnabled);
-                levels.AverageVesselLevelPercent = DoubleRow("Average level per vessel (%)", levels.AverageVesselLevelPercent);
-                levels.VesselLevelSkew = DoubleRow("Vessel level skew", levels.VesselLevelSkew);
-                levels.PartVariationPercent = DoubleRow("Part variation (+-%)", levels.PartVariationPercent);
-                levels.PartVariationWavelengthPercent = DoubleRow("Part variation wavelength (% of vessel size)", levels.PartVariationWavelengthPercent);
-            });
-            Group("Loot", () => {
-                config.LootEnabled = ToggleRow("Enable loot in ambient vessels", config.LootEnabled);
-                config.LootChancePerSlotPercent = DoubleRow("Loot chance per inventory slot (%)", config.LootChancePerSlotPercent);
-            });
-            Group("Radar Preview", () => {
-                var radar = config.RadarPreview;
-                radar.Enabled = ToggleRow("Enable radar preview", radar.Enabled);
-                radar.RefreshIntervalSeconds = FloatRow("Refresh interval (seconds)", radar.RefreshIntervalSeconds);
-                radar.MaximumResolution = IntRow("Maximum resolution (pixels)", radar.MaximumResolution);
-                radar.MaximumResolutionDistanceKilometers = FloatRow("Maximum resolution up to (km)", radar.MaximumResolutionDistanceKilometers);
-                radar.MinimumResolution = IntRow("Minimum resolution (pixels)", radar.MinimumResolution);
-                radar.MinimumResolutionDistanceKilometers = FloatRow("Minimum resolution from (km)", radar.MinimumResolutionDistanceKilometers);
-                radar.ReferenceFrameSizeMeters = FloatRow("Distances apply to image width (m)", radar.ReferenceFrameSizeMeters);
-                radar.MarginFraction = FloatRow("Margin per side (0-0.45)", radar.MarginFraction);
-                radar.MinimumReturn = FloatRow("Minimum return", radar.MinimumReturn);
-                radar.MaximumReturn = FloatRow("Maximum return", radar.MaximumReturn);
-                radar.NoiseMean = FloatRow("Noise mean", radar.NoiseMean);
-                radar.BloomStrength = FloatRow("Bloom strength (0-1)", radar.BloomStrength);
-                radar.BloomSigmaPixels = FloatRow("Bloom sigma (pixels)", radar.BloomSigmaPixels);
-                radar.ScanlineBrightness = FloatRow("Scanline brightness", radar.ScanlineBrightness);
-            });
-
-            if (GUILayout.Button(debugMenuOpen ? "Hide Debug Menu" : "Show Debug Menu")) {
-                debugMenuOpen = !debugMenuOpen;
-            }
-            GUILayout.EndVertical();
-            GUI.DragWindow();
-        }
-
         private static void DownloadButton(CelestialBody downloadingBody) {
             var selectedBody = FocusedBody() ?? (HighLogic.LoadedSceneIsFlight ? FlightGlobals.currentMainBody : FlightGlobals.GetHomeBody());
             var isDownloading = downloadingBody != null;
@@ -391,6 +323,12 @@ namespace Kessleract {
         private static CelestialBody FocusedBody() {
             var isMapShown = MapView.MapIsEnabled || HighLogic.LoadedScene == GameScenes.TRACKSTATION;
             return isMapShown ? PlanetariumCamera.fetch.target?.celestialBody : null;
+        }
+
+        private void DrawDebugMenuToggle() {
+            if (GUILayout.Button(debugMenuOpen ? "Hide Debug Menu" : "Show Debug Menu")) {
+                debugMenuOpen = !debugMenuOpen;
+            }
         }
 
         private void DebugMenuWindowFunction(int windowID) {
@@ -423,64 +361,6 @@ namespace Kessleract {
             return clicked;
         }
 
-        private void Group(string title, Action content) {
-            var expanded = expandedGroups.Contains(title);
-            // As wide as the content, so the window does not grow when a group is expanded
-            if (GUILayout.Button((expanded ? "- " : "+ ") + title, GUILayout.MinWidth(RowWidth))) {
-                if (expanded) {
-                    expandedGroups.Remove(title);
-                }
-                else {
-                    expandedGroups.Add(title);
-                }
-                settingsRect.height = 0;
-            }
-            if (expanded) {
-                content();
-            }
-        }
-
-        private string TextRow(string label, string value) {
-            return Row(label, () => GUILayout.TextField(value, GUILayout.Width(InputColumnWidth)));
-        }
-
-        private bool ToggleRow(string label, bool value) {
-            return Row(label, () => GUILayout.Toggle(value, "", GUILayout.Width(InputColumnWidth)));
-        }
-
-        private double DoubleRow(string label, double value) {
-            var text = NumberRow(label, value.ToString(CultureInfo.InvariantCulture));
-            return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) ? parsed : value;
-        }
-
-        private float FloatRow(string label, float value) {
-            var text = NumberRow(label, value.ToString(CultureInfo.InvariantCulture));
-            return float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) ? parsed : value;
-        }
-
-        private int IntRow(string label, int value) {
-            var text = NumberRow(label, value.ToString(CultureInfo.InvariantCulture));
-            return int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) ? parsed : value;
-        }
-
-        // Keeps the typed text between frames, so intermediate input like "0." is not replaced by the parsed value
-        private string NumberRow(string label, string currentValue) {
-            var text = TextRow(label, fieldTexts.TryGetValue(label, out var typed) ? typed : currentValue);
-            fieldTexts[label] = text;
-            return text;
-        }
-
-        private static float RowWidth =>
-            LabelColumnWidth + Mathf.Max(GUI.skin.label.margin.right, GUI.skin.textField.margin.left) + InputColumnWidth;
-
-        private static T Row<T>(string label, Func<T> input) {
-            GUILayout.BeginHorizontal();
-            GUILayout.Label(label, GUILayout.Width(LabelColumnWidth));
-            var value = input();
-            GUILayout.EndHorizontal();
-            return value;
-        }
-
         private void OnOpen() {
             open = true;
             vesselInfoOutdated = true;
@@ -488,7 +368,7 @@ namespace Kessleract {
 
         private void OnClose() {
             open = false;
-            settingsOpen = false;
+            settingsWindow.IsOpen = false;
             debugMenuOpen = false;
         }
 

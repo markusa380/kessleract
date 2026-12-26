@@ -28,7 +28,7 @@ namespace Kessleract {
         public bool CanRefresh => vessel != null && picture != null && FlightGlobals.ActiveVessel != null;
 
         public void Refresh() {
-            var settings = KessleractConfig.Instance.RadarPreview;
+            var settings = KessleractConfig.Settings.RadarPreview;
             var radar = FlightGlobals.ActiveVessel;
             var line = vessel.GetWorldPos3D() - radar.GetWorldPos3D();
             var image = LineOfSight.IsBlocked(radar, vessel)
