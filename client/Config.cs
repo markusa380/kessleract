@@ -24,8 +24,8 @@ namespace Kessleract {
         public int MaxLandedVesselsPerBody { get; set; } = 5;
         public double MinOrbitalVesselDistanceMeters { get; set; } = 1000.0;
         public double MinLandedVesselDistanceMeters { get; set; } = 1000.0;
-        public int LifeTime { get; set; } = 100 * 24 * 60 * 60;
-        public int MaxLifeTime { get; set; } = 100 * 24 * 60 * 60;
+        public double MinLifeTimeKerbinDays { get; set; } = 20.0;
+        public double MaxLifeTimeKerbinDays { get; set; } = 100.0;
 
         public void AnswerEnabling(bool enable) {
             EnablingAnswered = true;
@@ -86,11 +86,11 @@ namespace Kessleract {
             if (node.HasValue("MinLandedVesselDistanceMeters")) {
                 MinLandedVesselDistanceMeters = double.Parse(node.GetValue("MinLandedVesselDistanceMeters"));
             }
-            if (node.HasValue("LifeTime")) {
-                LifeTime = int.Parse(node.GetValue("LifeTime"));
+            if (node.HasValue("MinLifeTimeKerbinDays")) {
+                MinLifeTimeKerbinDays = double.Parse(node.GetValue("MinLifeTimeKerbinDays"));
             }
-            if (node.HasValue("MaxLifeTime")) {
-                MaxLifeTime = int.Parse(node.GetValue("MaxLifeTime"));
+            if (node.HasValue("MaxLifeTimeKerbinDays")) {
+                MaxLifeTimeKerbinDays = double.Parse(node.GetValue("MaxLifeTimeKerbinDays"));
             }
         }
 
@@ -111,8 +111,8 @@ namespace Kessleract {
             node.AddValue("MaxLandedVesselsPerBody", MaxLandedVesselsPerBody);
             node.AddValue("MinOrbitalVesselDistanceMeters", MinOrbitalVesselDistanceMeters);
             node.AddValue("MinLandedVesselDistanceMeters", MinLandedVesselDistanceMeters);
-            node.AddValue("LifeTime", LifeTime);
-            node.AddValue("MaxLifeTime", MaxLifeTime);
+            node.AddValue("MinLifeTimeKerbinDays", MinLifeTimeKerbinDays);
+            node.AddValue("MaxLifeTimeKerbinDays", MaxLifeTimeKerbinDays);
         }
 
         public static string Base64Encode(string plainText) {

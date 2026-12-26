@@ -8,6 +8,7 @@ namespace Kessleract {
     [KSPAddon(KSPAddon.Startup.FlightAndKSC, false)]
     public class AmbientDownloads : MonoBehaviour {
         private const double MAX_TERRAIN_HEIGHT_DIFFERENCE_METERS = 1;
+        private const double KERBIN_DAY_SECONDS = 6 * 60 * 60;
 
         public static AmbientDownloads Instance { get; private set; }
 
@@ -126,15 +127,27 @@ namespace Kessleract {
 
         private static void LoadIntoGame(ProtoVessel protoVessel, int hash, int bodyId) {
             if (KessleractConfig.Instance.DiscoveryModeEnabled) {
-                protoVessel.discoveryInfo = ProtoVessel.CreateDiscoveryNode(
-                    DiscoveryLevels.Presence | DiscoveryLevels.Name,
-                    UntrackedObjectClass.A,
-                    KessleractConfig.Instance.LifeTime,
-                    KessleractConfig.Instance.MaxLifeTime
-                );
+                protoVessel.discoveryInfo = CreateDiscoveryInfo();
             }
 
             KessleractVessel.LoadAbandoned(protoVessel, hash, bodyId);
+        }
+
+        private static ConfigNode CreateDiscoveryInfo() {
+            var lifeTimeSeconds = RandomLifeTimeSeconds();
+            // The signal strength starts at the ratio of both life times, so equal values make it start at 100%
+            return ProtoVessel.CreateDiscoveryNode(
+                DiscoveryLevels.Presence | DiscoveryLevels.Name,
+                UntrackedObjectClass.A,
+                lifeTime: lifeTimeSeconds,
+                maxLifeTime: lifeTimeSeconds
+            );
+        }
+
+        private static double RandomLifeTimeSeconds() {
+            var config = KessleractConfig.Instance;
+            var kerbinDays = UtilMath.Lerp(config.MinLifeTimeKerbinDays, config.MaxLifeTimeKerbinDays, UnityEngine.Random.value);
+            return kerbinDays * KERBIN_DAY_SECONDS;
         }
 
         private static bool OrbitSafetyCheck(Pb.UniqueVesselSpec uniqueVessel, CelestialBody body, Vector3d relativePos) {

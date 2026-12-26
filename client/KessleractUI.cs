@@ -334,8 +334,8 @@ namespace Kessleract {
             });
             Group("Discovery", () => {
                 config.DiscoveryModeEnabled = ToggleRow("Enable discovery mode", config.DiscoveryModeEnabled);
-                config.LifeTime = IntRow("Life time (seconds)", config.LifeTime);
-                config.MaxLifeTime = IntRow("Max life time (seconds)", config.MaxLifeTime);
+                config.MinLifeTimeKerbinDays = DoubleRow("Min life time (Kerbin days)", config.MinLifeTimeKerbinDays);
+                config.MaxLifeTimeKerbinDays = DoubleRow("Max life time (Kerbin days)", config.MaxLifeTimeKerbinDays);
             });
             Group("Radar Preview", () => {
                 var radar = config.RadarPreview;
