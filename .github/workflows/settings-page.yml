@@ -18,14 +18,14 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}settings/
     env:
-      VERSION: ${{ github.ref_name }}
+      PAGE_VERSION: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v7
 
       - uses: cachix/install-nix-action@v31
 
       - name: Generate the settings page
-        run: nix develop --command dotnet run --project settings-page -- "$VERSION" _site/settings/index.html
+        run: nix develop --command dotnet run --project settings-page -- "$PAGE_VERSION" _site/settings/index.html
 
       - uses: actions/upload-pages-artifact@v5
 
