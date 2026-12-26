@@ -46,7 +46,7 @@ namespace Kessleract {
         private bool vesselInfoFetching = false;
         private string vesselInfoText = "";
         private readonly Dictionary<string, string> fieldTexts = new Dictionary<string, string>();
-        private readonly HashSet<string> collapsedGroups = new HashSet<string>();
+        private readonly HashSet<string> expandedGroups = new HashSet<string>();
         private readonly Dictionary<Vessel, string> voteStatuses = new Dictionary<Vessel, string>();
         private GUIStyle headerStyle;
 
@@ -337,6 +337,18 @@ namespace Kessleract {
                 config.MinLifeTimeKerbinDays = DoubleRow("Min life time (Kerbin days)", config.MinLifeTimeKerbinDays);
                 config.MaxLifeTimeKerbinDays = DoubleRow("Max life time (Kerbin days)", config.MaxLifeTimeKerbinDays);
             });
+            Group("Resources", () => {
+                var levels = config.ResourceLevels;
+                levels.DepletionEnabled = ToggleRow("Partially deplete resources in ambient vessels", levels.DepletionEnabled);
+                levels.AverageVesselLevelPercent = DoubleRow("Average level per vessel (%)", levels.AverageVesselLevelPercent);
+                levels.VesselLevelSkew = DoubleRow("Vessel level skew", levels.VesselLevelSkew);
+                levels.PartVariationPercent = DoubleRow("Part variation (+-%)", levels.PartVariationPercent);
+                levels.PartVariationWavelengthPercent = DoubleRow("Part variation wavelength (% of vessel size)", levels.PartVariationWavelengthPercent);
+            });
+            Group("Loot", () => {
+                config.LootEnabled = ToggleRow("Enable loot in ambient vessels", config.LootEnabled);
+                config.LootChancePerSlotPercent = DoubleRow("Loot chance per inventory slot (%)", config.LootChancePerSlotPercent);
+            });
             Group("Radar Preview", () => {
                 var radar = config.RadarPreview;
                 radar.Enabled = ToggleRow("Enable radar preview", radar.Enabled);
@@ -412,17 +424,18 @@ namespace Kessleract {
         }
 
         private void Group(string title, Action content) {
-            var collapsed = collapsedGroups.Contains(title);
-            if (GUILayout.Button((collapsed ? "+ " : "- ") + title)) {
-                if (collapsed) {
-                    collapsedGroups.Remove(title);
+            var expanded = expandedGroups.Contains(title);
+            // As wide as the content, so the window does not grow when a group is expanded
+            if (GUILayout.Button((expanded ? "- " : "+ ") + title, GUILayout.MinWidth(RowWidth))) {
+                if (expanded) {
+                    expandedGroups.Remove(title);
                 }
                 else {
-                    collapsedGroups.Add(title);
+                    expandedGroups.Add(title);
                 }
                 settingsRect.height = 0;
             }
-            if (!collapsed) {
+            if (expanded) {
                 content();
             }
         }
@@ -456,6 +469,9 @@ namespace Kessleract {
             fieldTexts[label] = text;
             return text;
         }
+
+        private static float RowWidth =>
+            LabelColumnWidth + Mathf.Max(GUI.skin.label.margin.right, GUI.skin.textField.margin.left) + InputColumnWidth;
 
         private static T Row<T>(string label, Func<T> input) {
             GUILayout.BeginHorizontal();

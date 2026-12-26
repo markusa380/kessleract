@@ -91,9 +91,20 @@ namespace Kessleract {
                 ? $"latitude: {protoVessel.latitude}, longitude: {protoVessel.longitude}, altitude: {protoVessel.altitude}"
                 : $"orbit: {OrbitSnapshotToString(protoVessel.orbitSnapShot)}";
             Log.Info($"Loading abandoned vessel {uniqueVessel.Hash} into the game on {body.name}, {location}");
-            ResourceLevels.Deplete(protoVessel, uniqueVessel.Hash);
+            FillWithResources(protoVessel, uniqueVessel.Hash);
             LoadIntoGame(protoVessel, uniqueVessel.Hash, uniqueVessel.Body);
             return true;
+        }
+
+        private static void FillWithResources(ProtoVessel protoVessel, int hash) {
+            var config = KessleractConfig.Instance;
+            var random = new System.Random(hash);
+            if (config.ResourceLevels.DepletionEnabled) {
+                ResourceLevels.Deplete(protoVessel, random, config.ResourceLevels);
+            }
+            if (config.LootEnabled) {
+                Loot.AddTo(protoVessel, random, config.LootChancePerSlotPercent / 100);
+            }
         }
 
         private static bool SafetyCheck(Pb.UniqueVesselSpec uniqueVessel, CelestialBody body, ProtoVessel protoVessel) {
