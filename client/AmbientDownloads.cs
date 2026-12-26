@@ -91,7 +91,11 @@ namespace Kessleract {
                 ? $"latitude: {protoVessel.latitude}, longitude: {protoVessel.longitude}, altitude: {protoVessel.altitude}"
                 : $"orbit: {OrbitSnapshotToString(protoVessel.orbitSnapShot)}";
             Log.Info($"Loading abandoned vessel {uniqueVessel.Hash} into the game on {body.name}, {location}");
-            ResourceLevels.Deplete(protoVessel, uniqueVessel.Hash);
+            var random = new System.Random(uniqueVessel.Hash);
+            ResourceLevels.Deplete(protoVessel, random);
+            if (KessleractConfig.Instance.LootEnabled) {
+                Loot.AddTo(protoVessel, random, KessleractConfig.Instance.LootChancePerSlotPercent / 100);
+            }
             LoadIntoGame(protoVessel, uniqueVessel.Hash, uniqueVessel.Body);
             return true;
         }

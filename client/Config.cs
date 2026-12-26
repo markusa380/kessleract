@@ -19,6 +19,8 @@ namespace Kessleract {
         public bool AllowLenientDownloadForAmbientOrbital { get; set; } = false;
         public bool AnyAmbientDownloadEnabled => DownloadOrbitalEnabled || DownloadLandedEnabled;
         public bool DiscoveryModeEnabled { get; set; } = true;
+        public bool LootEnabled { get; set; } = true;
+        public double LootChancePerSlotPercent { get; set; } = 25.0;
         public RadarPreviewSettings RadarPreview { get; } = new RadarPreviewSettings();
         public int MaxOrbitingVesselsPerBody { get; set; } = 5;
         public int MaxLandedVesselsPerBody { get; set; } = 5;
@@ -72,6 +74,12 @@ namespace Kessleract {
             if (node.HasValue("DiscoveryModeEnabled")) {
                 DiscoveryModeEnabled = bool.Parse(node.GetValue("DiscoveryModeEnabled"));
             }
+            if (node.HasValue("LootEnabled")) {
+                LootEnabled = bool.Parse(node.GetValue("LootEnabled"));
+            }
+            if (node.HasValue("LootChancePerSlotPercent")) {
+                LootChancePerSlotPercent = double.Parse(node.GetValue("LootChancePerSlotPercent"));
+            }
             RadarPreview.Load(node);
             // Saved under the name from before landed vessels had their own limit
             if (node.HasValue("MaxAbandonedVehiclesPerBody")) {
@@ -106,6 +114,8 @@ namespace Kessleract {
             node.AddValue("DownloadForRescueContractsEnabled", DownloadForRescueContractsEnabled);
             node.AddValue("AllowLenientDownloadForAmbientOrbital", AllowLenientDownloadForAmbientOrbital);
             node.AddValue("DiscoveryModeEnabled", DiscoveryModeEnabled);
+            node.AddValue("LootEnabled", LootEnabled);
+            node.AddValue("LootChancePerSlotPercent", LootChancePerSlotPercent);
             RadarPreview.Save(node);
             node.AddValue("MaxAbandonedVehiclesPerBody", MaxOrbitingVesselsPerBody);
             node.AddValue("MaxLandedVesselsPerBody", MaxLandedVesselsPerBody);

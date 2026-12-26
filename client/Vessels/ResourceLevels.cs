@@ -19,8 +19,7 @@ namespace Kessleract {
         }
 
         // Most vessels are almost empty, with areas that contain more than others
-        public static void Deplete(ProtoVessel vessel, int seed) {
-            var random = new System.Random(seed);
+        public static void Deplete(ProtoVessel vessel, System.Random random) {
             var vesselLevel = NextExponential(random, MeanLevel);
             var noiseOffset = new Vector3d(random.NextDouble(), random.NextDouble(), random.NextDouble()) * NoiseOffsetRange;
             var wavelength = Math.Max(SizeOf(vessel) * WavelengthPerVesselSize, MinimumWavelengthMeters);

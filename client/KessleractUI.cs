@@ -337,6 +337,10 @@ namespace Kessleract {
                 config.MinLifeTimeKerbinDays = DoubleRow("Min life time (Kerbin days)", config.MinLifeTimeKerbinDays);
                 config.MaxLifeTimeKerbinDays = DoubleRow("Max life time (Kerbin days)", config.MaxLifeTimeKerbinDays);
             });
+            Group("Loot", () => {
+                config.LootEnabled = ToggleRow("Enable loot in ambient vessels", config.LootEnabled);
+                config.LootChancePerSlotPercent = DoubleRow("Loot chance per inventory slot (%)", config.LootChancePerSlotPercent);
+            });
             Group("Radar Preview", () => {
                 var radar = config.RadarPreview;
                 radar.Enabled = ToggleRow("Enable radar preview", radar.Enabled);
