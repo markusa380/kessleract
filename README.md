@@ -42,7 +42,7 @@ is the version, e.g. `0.0.12`, and the release notes are the changelog.
 [settings page](https://markusa380.github.io/kessleract/settings/) for each
 release, or when started by hand. `settings-page` generates it from the
 definitions in `client/Settings`. To preview it, run
-`dotnet run --project settings-page -- dev settings.html`.
+`dotnet run --project settings-page -- settings.html`.
 
 The workflow logs in to SpaceDock with the repository secrets
 `SPACEDOCK_USERNAME` and `SPACEDOCK_PASSWORD`.

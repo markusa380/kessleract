@@ -4,15 +4,15 @@ using System.Linq;
 using System.Net;
 
 namespace Kessleract {
-    // Usage: dotnet run -- <version> <output file>
+    // Usage: dotnet run -- <output file>
     public static class Program {
         public static void Main(string[] args) {
-            var (version, outputPath) = (args[0], args[1]);
+            var outputPath = args[0];
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outputPath)));
-            File.WriteAllText(outputPath, Page(version, new Settings()));
+            File.WriteAllText(outputPath, Page(new Settings()));
         }
 
-        private static string Page(string version, Settings settings) {
+        private static string Page(Settings settings) {
             return $$"""
                 <!DOCTYPE html>
                 <html lang="en">
@@ -27,7 +27,6 @@ namespace Kessleract {
                 <body>
                 <main>
                 <h1>Kessleract Settings</h1>
-                <p>All settings of Kessleract {{Encoded(version)}}. In the game, open the settings from the Kessleract window, and point at the ? next to a setting to read its description. Settings are saved separately for each save game.</p>
                 <nav>
                 {{string.Join("\n", settings.Groups.Select(Link))}}
                 </nav>
