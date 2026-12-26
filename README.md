@@ -38,10 +38,11 @@ Publishing a GitHub release releases the client: `.github/workflows/release.yml`
 builds it, attaches the zip to the release and uploads it to SpaceDock. The tag
 is the version, e.g. `0.0.12`, and the release notes are the changelog.
 
-It also publishes the
-[settings page](https://markusa380.github.io/kessleract/settings/), which
-`settings-page` generates from the definitions in `client/Settings`. To preview
-it, run `dotnet run --project settings-page -- dev settings.html`.
+`.github/workflows/settings-page.yml` also publishes the
+[settings page](https://markusa380.github.io/kessleract/settings/) for each
+release, or when started by hand. `settings-page` generates it from the
+definitions in `client/Settings`. To preview it, run
+`dotnet run --project settings-page -- dev settings.html`.
 
 The workflow logs in to SpaceDock with the repository secrets
 `SPACEDOCK_USERNAME` and `SPACEDOCK_PASSWORD`.

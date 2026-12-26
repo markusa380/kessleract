@@ -1,0 +1,33 @@
+# Publishes the settings page to GitHub Pages, for every published release or
+# when started by hand, e.g. from main to preview settings that are not released.
+name: Settings page
+
+on:
+  release:
+    types: [released]
+  workflow_dispatch:
+
+jobs:
+  settings-page:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}settings/
+    env:
+      VERSION: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: cachix/install-nix-action@v31
+
+      - name: Generate the settings page
+        run: nix develop --command dotnet run --project settings-page -- "$VERSION" _site/settings/index.html
+
+      - uses: actions/upload-pages-artifact@v5
+
+      - id: deployment
+        uses: actions/deploy-pages@v5
