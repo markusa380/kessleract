@@ -19,6 +19,7 @@ namespace Kessleract {
         public bool AllowLenientDownloadForAmbientOrbital { get; set; } = false;
         public bool AnyAmbientDownloadEnabled => DownloadOrbitalEnabled || DownloadLandedEnabled;
         public bool DiscoveryModeEnabled { get; set; } = true;
+        public ResourceLevelSettings ResourceLevels { get; } = new ResourceLevelSettings();
         public bool LootEnabled { get; set; } = true;
         public double LootChancePerSlotPercent { get; set; } = 25.0;
         public RadarPreviewSettings RadarPreview { get; } = new RadarPreviewSettings();
@@ -74,6 +75,7 @@ namespace Kessleract {
             if (node.HasValue("DiscoveryModeEnabled")) {
                 DiscoveryModeEnabled = bool.Parse(node.GetValue("DiscoveryModeEnabled"));
             }
+            ResourceLevels.Load(node);
             if (node.HasValue("LootEnabled")) {
                 LootEnabled = bool.Parse(node.GetValue("LootEnabled"));
             }
@@ -114,6 +116,7 @@ namespace Kessleract {
             node.AddValue("DownloadForRescueContractsEnabled", DownloadForRescueContractsEnabled);
             node.AddValue("AllowLenientDownloadForAmbientOrbital", AllowLenientDownloadForAmbientOrbital);
             node.AddValue("DiscoveryModeEnabled", DiscoveryModeEnabled);
+            ResourceLevels.Save(node);
             node.AddValue("LootEnabled", LootEnabled);
             node.AddValue("LootChancePerSlotPercent", LootChancePerSlotPercent);
             RadarPreview.Save(node);
