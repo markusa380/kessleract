@@ -47,7 +47,7 @@ jobs:
         run: |
           post() {
             response=$(curl -sS --fail-with-body -A kessleract-release -b "$RUNNER_TEMP/cookies" -c "$RUNNER_TEMP/cookies" "$@") || { echo "$response"; return 1; }
-            jq -e '.error == false' <<< "$response" > /dev/null || { echo "$response"; return 1; }
+            jq -e '.error != true' <<< "$response" > /dev/null || { echo "$response"; return 1; }
           }
           post https://spacedock.info/api/login \
             --form-string "username=$SPACEDOCK_USERNAME" \
