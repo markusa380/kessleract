@@ -72,13 +72,16 @@ namespace Kessleract {
         }
 
         public void StartVoteOnVessel(Vessel vessel, bool upvote, Action onSuccess, Action<string> onFailure) {
-            var vesselHash = KessleractVessel.Of(vessel).Hash.Value;
+            var kessleractVessel = KessleractVessel.Of(vessel);
+            var vesselHash = kessleractVessel.Hash.Value;
             Log.Info($"Voting on abandoned vessel {vesselHash}, upvote: {upvote}");
             var requestBody = new Pb.VoteRequest {
-                BodySpec = ToProtobuf.To(vessel.mainBody),
                 VesselHash = vesselHash,
                 Upvote = upvote
             };
+            if (kessleractVessel.BodyId.HasValue) {
+                requestBody.Body = kessleractVessel.BodyId.Value;
+            }
             StartCoroutine(Request.VoteCoroutine(requestBody, _ => onSuccess(), onFailure));
         }
 

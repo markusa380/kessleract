@@ -11,6 +11,8 @@
   </PropertyGroup>
   <PropertyGroup>
     <TargetFramework>net462</TargetFramework>
+    <!-- Set to the tag of the GitHub release by the release workflow -->
+    <Version>0.0.0-dev</Version>
     <PlatformTarget>x64</PlatformTarget>
     <ModPath>$(KSPBasePath)\GameData\KessleractClient</ModPath>
     <TexturesPath>$(ModPath)\Textures</TexturesPath>

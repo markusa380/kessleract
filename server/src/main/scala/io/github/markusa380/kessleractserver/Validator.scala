@@ -105,11 +105,6 @@ def validateOrbit(orbit: pb.OrbitSpec): Either[String, Unit] = for {
 
 val maxBodyNameLength = 64
 
-def validateLegacyBody(body: Int): Either[String, Unit] =
-  val validBodies = Set.range(0, 17)
-  if validBodies.contains(body) then Right(())
-  else Left(s"Invalid body ID: $body")
-
 def validateBodySpec(body: pb.BodySpec): Either[String, Unit] =
   val name = BodyFingerprint.normalizeName(body.name)
   for {

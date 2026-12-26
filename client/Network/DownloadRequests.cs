@@ -8,14 +8,15 @@ namespace Kessleract {
                 request.Landed = new Pb.Landed { TerrainDetail = TerrainDetail.Of(target.Body) };
             }
             else {
-                request.Orbiting = new Pb.Orbiting();
+                request.Orbiting = new Pb.Orbiting { Lenient = KessleractConfig.Instance.AllowLenientDownloadForAmbientOrbital };
             }
             return request;
         }
 
         public static Pb.DownloadRequest ForOrbitingWithSeats(CelestialBody body) {
             var request = Create(body, 1);
-            request.Orbiting = new Pb.Orbiting();
+            // The orbit comes from the contract, so the properties of the original body do not matter
+            request.Orbiting = new Pb.Orbiting { Lenient = true };
             request.RequiredAnyParts.AddRange(PartLoader.LoadedPartsList.Where(Seats.Exist).Select(part => part.name));
             return request;
         }

@@ -5,7 +5,8 @@ package kessleract.pb;
 import "messages.proto";
 
 message UploadRequest {
-    int32 body = 1;
+    reserved 1;
+    reserved "body";
     VesselSpec vessel = 2;
     BodySpec body_spec = 3;
 }
@@ -17,7 +18,8 @@ message UploadResponse {
 }
 
 message DownloadRequest {
-    int32 body = 1;
+    reserved 1;
+    reserved "body";
     repeated int32 excluded_hashes = 2;
     int32 take = 3;
     repeated string allowable_parts = 4;
@@ -31,7 +33,10 @@ message DownloadRequest {
     repeated string required_any_parts = 8;
 }
 
-message Orbiting {}
+message Orbiting {
+    // If there are not enough vessels, also return those of bodies with the same name but different properties
+    bool lenient = 1;
+}
 
 message Landed {
     // Only vessels that landed on the same ground mesh are returned
@@ -40,25 +45,33 @@ message Landed {
 
 message DownloadResponse {
     repeated UniqueVesselSpec vessels = 1;
+    // The requested body, not set if no vessel has been uploaded from it yet
+    optional int32 body = 2;
 }
 
 message UniqueVesselSpec {
     VesselSpec vessel = 1;
     int32 hash = 2;
+    int32 body = 3;
+    // The body the vessel was uploaded from
+    BodySpec body_spec = 4;
 }
 
 message VoteRequest {
-    int32 body = 1;
+    // If not set, the vote applies to all vessels with the hash
+    optional int32 body = 1;
     int32 vessel_hash = 2;
     bool upvote = 3;
-    BodySpec body_spec = 4;
+    reserved 4;
+    reserved "body_spec";
 }
 
 message VoteResponse {}
 
 
 message VesselInfoRequest {
-    int32 body = 1;
+    reserved 1;
+    reserved "body";
     VesselSpec vessel = 2;
     BodySpec body_spec = 3;
 }

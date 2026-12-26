@@ -2,8 +2,12 @@ namespace Kessleract {
     // KSP attaches this to every vessel and saves it with the vessel
     public class KessleractVessel : VesselModule {
         public const string HashKey = "hash";
+        private const string BodyIdKey = "bodyId";
 
         public int? Hash { get; private set; }
+
+        // The ID the server uses for the body the vessel was uploaded from. Missing for vessels saved by older versions
+        public int? BodyId { get; private set; }
 
         public bool IsAbandoned => Hash.HasValue;
 
@@ -17,9 +21,11 @@ namespace Kessleract {
             return $"Derelict {(char)('A' + letters / 26)}{(char)('A' + letters % 26)}-{value % 1000:000}";
         }
 
-        public static void LoadAbandoned(ProtoVessel protoVessel, int hash) {
+        public static void LoadAbandoned(ProtoVessel protoVessel, int hash, int bodyId) {
             protoVessel.Load(HighLogic.CurrentGame.flightState);
-            Of(protoVessel.vesselRef).Hash = hash;
+            var kessleractVessel = Of(protoVessel.vesselRef);
+            kessleractVessel.Hash = hash;
+            kessleractVessel.BodyId = bodyId;
             GameEvents.onNewVesselCreated.Fire(protoVessel.vesselRef);
         }
 
@@ -29,17 +35,28 @@ namespace Kessleract {
             }
             Log.Info($"Taking ownership over {Vessel.vesselName} ({Hash})");
             Hash = null;
+            BodyId = null;
             Vessel.DiscoveryInfo.SetLevel(DiscoveryLevels.Owned);
         }
 
         // KSP does not support nullable fields
         protected override void OnLoad(ConfigNode node) {
-            Hash = node.HasValue(HashKey) ? int.Parse(node.GetValue(HashKey)) : (int?)null;
+            Hash = LoadInt(node, HashKey);
+            BodyId = LoadInt(node, BodyIdKey);
         }
 
         protected override void OnSave(ConfigNode node) {
-            if (Hash.HasValue) {
-                node.AddValue(HashKey, Hash.Value);
+            SaveInt(node, HashKey, Hash);
+            SaveInt(node, BodyIdKey, BodyId);
+        }
+
+        private static int? LoadInt(ConfigNode node, string key) {
+            return node.HasValue(key) ? int.Parse(node.GetValue(key)) : (int?)null;
+        }
+
+        private static void SaveInt(ConfigNode node, string key, int? value) {
+            if (value.HasValue) {
+                node.AddValue(key, value.Value);
             }
         }
     }

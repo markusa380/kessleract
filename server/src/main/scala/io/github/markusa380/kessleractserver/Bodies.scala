@@ -14,7 +14,8 @@ case class BodyFingerprint(
     gravParameter: Double,
     minOrbitalDistance: Double,
     sphereOfInfluence: Double
-)
+):
+  def toSpec: BodySpec = BodySpec(name, radius, gravParameter, minOrbitalDistance, sphereOfInfluence)
 
 object BodyFingerprint:
   val significantDigits = 6
@@ -38,12 +39,7 @@ object BodyFingerprint:
       sphereOfInfluence = round(spec.sphereOfInfluence)
     )
 
-enum BodyRef:
-  case Legacy(id: Int)
-  case Spec(fingerprint: BodyFingerprint)
-
-object BodyRef:
-  def parse(spec: Option[BodySpec], legacyIndex: Int): Either[String, BodyRef] =
-    spec match
-      case Some(s) => validateBodySpec(s).map(_ => Spec(BodyFingerprint.of(s)))
-      case None    => validateLegacyBody(legacyIndex).map(_ => Legacy(legacyIndex))
+  def parse(spec: Option[BodySpec]): Either[String, BodyFingerprint] =
+    spec
+      .toRight("Missing body spec, please update Kessleract")
+      .flatMap(s => validateBodySpec(s).map(_ => of(s)))

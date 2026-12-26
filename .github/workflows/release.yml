@@ -1,0 +1,60 @@
+# Builds the client of a published GitHub release, attaches it to the release
+# and uploads it to SpaceDock. The tag is the version, e.g. 0.0.12, and the
+# release notes are the changelog.
+name: Release
+
+on:
+  release:
+    types: [released]
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ github.event.release.tag_name }}
+      KSP_PATH: /tmp/ksp
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: cachix/install-nix-action@v31
+
+      # Only contain the public interfaces, which is enough to compile against
+      - name: Download the KSP libraries
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/ksp.zip" https://github.com/KSPModdingLibs/KSPLibs/raw/529db6956a70a9e4fc0591382ff0fe4f55d96010/KSP-1.12.5.zip
+          unzip -q "$RUNNER_TEMP/ksp.zip" -d "$KSP_PATH"
+
+      - name: Build
+        working-directory: client
+        run: >
+          nix develop .. --command dotnet build -c Release
+          -p:Version="$VERSION"
+          -p:KSPBasePath="$KSP_PATH"
+          -p:ManagedPath="$KSP_PATH/KSP_x64_Data/Managed"
+
+      - name: Attach to the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$VERSION" client/Kessleract.zip --clobber
+
+      - name: Upload to SpaceDock
+        env:
+          SPACEDOCK_USERNAME: ${{ secrets.SPACEDOCK_USERNAME }}
+          SPACEDOCK_PASSWORD: ${{ secrets.SPACEDOCK_PASSWORD }}
+          CHANGELOG: ${{ github.event.release.body }}
+        run: |
+          post() {
+            response=$(curl -sS --fail-with-body -A kessleract-release -b "$RUNNER_TEMP/cookies" -c "$RUNNER_TEMP/cookies" "$@") || { echo "$response"; return 1; }
+            jq -e '.error == false' <<< "$response" > /dev/null || { echo "$response"; return 1; }
+          }
+          post https://spacedock.info/api/login \
+            --form-string "username=$SPACEDOCK_USERNAME" \
+            --form-string "password=$SPACEDOCK_PASSWORD"
+          post https://spacedock.info/api/mod/4016/update \
+            --form-string "version=$VERSION" \
+            --form-string "changelog=$CHANGELOG" \
+            --form-string "game-version=1.12.5" \
+            --form-string "notify-followers=yes" \
+            -F "zipball=@client/Kessleract.zip"

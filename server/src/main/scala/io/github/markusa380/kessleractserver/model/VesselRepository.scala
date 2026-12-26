@@ -6,8 +6,11 @@ import doobie._
 import doobie.hikari.HikariTransactor
 import doobie.implicits._
 import doobie.postgres.implicits._
+import io.github.markusa380.kessleractserver.BodyFingerprint
 import io.github.markusa380.kessleractserver.vesselHash
 import kessleract.pb.messages._
+
+case class DrawnVessel(bodyId: Int, body: BodyFingerprint, hash: Int, vessel: VesselSpec, tally: Int)
 
 object VesselRepository {
   val baseWeight    = 1.0
@@ -28,30 +31,38 @@ class VesselRepository(transactor: HikariTransactor[IO]) {
   def getTally(bodyId: Int, vessel: VesselSpec): IO[Int] = {
     val hash = vesselHash(vessel)
     sql"""
-      SELECT COALESCE(SUM(vote), 0) FROM vessel_votes WHERE body = $bodyId AND vessel_hash = $hash
+      SELECT COALESCE(SUM(vote), 0) FROM vessel_votes WHERE body_id = $bodyId AND vessel_hash = $hash
     """.query[Int].unique.transact(transactor)
   }
 
-  // Upsert a vote for a vessel
-  def upsertVote(ip: String, vesselHash: Int, body: Int, vote: Int): IO[Unit] = {
+  // Upsert a vote for a vessel. Returns the number of vessels voted on.
+  // For backwards compatibility, the body is optional: without it, the vote applies to all vessels with the hash
+  def upsertVote(ip: String, vesselHash: Int, bodyId: Option[Int], vote: Int): IO[Int] = {
+    val bodyFilter = bodyId.fold(fr0"")(id => fr"AND body_id = $id")
     sql"""
-      INSERT INTO vessel_votes (ip, vessel_hash, body, vote)
-      VALUES ($ip, $vesselHash, $body, $vote)
-      ON CONFLICT (ip, vessel_hash, body)
+      INSERT INTO vessel_votes (ip, body_id, vessel_hash, vote)
+      SELECT $ip, body_id, vessel_hash, $vote FROM vessel WHERE vessel_hash = $vesselHash $bodyFilter
+      ON CONFLICT (ip, vessel_hash, body_id)
       DO UPDATE SET vote = EXCLUDED.vote
-    """.update.run.transact(transactor).void
+    """.update.run.transact(transactor)
   }
 
-  // Get vessels for a body, excluding hashes, drawn randomly, weighted by vote tally
-  def getVesselsWithVotes(
-      bodyId: Int,
+  // Get vessels for a body, excluding hashes, drawn randomly, weighted by vote tally.
+  // Vessels of resized bodies only fill up what the exact body leaves open
+  def draw(
+      body: BodyFingerprint,
       excludedHashes: Seq[Int],
       take: Int,
       allowablePartsOpt: Option[Seq[String]],
       landedOn: Option[TerrainDetail],
-      requiredAnyParts: Seq[String] = Seq.empty
-  ): IO[List[(Int, VesselSpec, Int)]] = {
-    val exclusion = NonEmptySeq.fromSeq(excludedHashes).fold(fr0"")(neExcludedHashes => fr"AND NOT ${Fragments.in(fr"v.vessel_hash", neExcludedHashes)}")
+      requiredAnyParts: Seq[String] = Seq.empty,
+      lenient: Boolean = false
+  ): IO[List[DrawnVessel]] = {
+    val isExactBody =
+      fr"""(b.name, b.radius, b.grav_parameter, b.min_orbital_distance, b.sphere_of_influence)
+        = (${body.name}, ${body.radius}, ${body.gravParameter}, ${body.minOrbitalDistance}, ${body.sphereOfInfluence})"""
+    val bodyFilter = if lenient then fr"b.name = ${body.name}" else isExactBody
+    val exclusion  = NonEmptySeq.fromSeq(excludedHashes).fold(fr0"")(neExcludedHashes => fr"AND NOT ${Fragments.in(fr"v.vessel_hash", neExcludedHashes)}")
     val partsFilter = allowablePartsOpt match {
       // For backwards compatibility, also allow vessels with NULL parts
       case Some(allowableParts) => fr"AND (parts IS NULL OR parts <@ ${allowableParts.toList}::text[])"
@@ -64,20 +75,23 @@ class VesselRepository(transactor: HikariTransactor[IO]) {
       case None => fr"AND NOT v.landed"
     }
     sql"""
-        SELECT v.vessel_hash, v.vessel_spec, COALESCE(vv.tally, 0) AS tally
+        SELECT
+          b.id, b.name, b.radius, b.grav_parameter, b.min_orbital_distance, b.sphere_of_influence,
+          v.vessel_hash, v.vessel_spec, COALESCE(vv.tally, 0) AS tally
         FROM vessel v
+        JOIN body b ON b.id = v.body_id
         LEFT JOIN (
-          SELECT vessel_hash, body, SUM(vote) AS tally
+          SELECT vessel_hash, body_id, SUM(vote) AS tally
           FROM vessel_votes
-          GROUP BY vessel_hash, body
-        ) vv ON v.vessel_hash = vv.vessel_hash AND v.body_id = vv.body
-        WHERE v.body_id = $bodyId $situationFilter $exclusion $partsFilter $requiredPartsFilter
+          GROUP BY vessel_hash, body_id
+        ) vv ON v.vessel_hash = vv.vessel_hash AND v.body_id = vv.body_id
+        WHERE $bodyFilter $situationFilter $exclusion $partsFilter $requiredPartsFilter
         -- Weighted random sampling (Efraimidis-Spirakis): the chance to be drawn is proportional to the weight
-        ORDER BY power(random(), 1.0 / GREATEST($baseWeight + $weightPerVote * COALESCE(vv.tally, 0), $minimumWeight)) DESC
+        ORDER BY $isExactBody DESC, power(random(), 1.0 / GREATEST($baseWeight + $weightPerVote * COALESCE(vv.tally, 0), $minimumWeight)) DESC
         LIMIT $take
-      """.query[(Int, Array[Byte], Int)].to[List].transact(transactor).map { rows =>
-      rows.map { case (hash, bytes, tally) =>
-        (hash, VesselSpec.parseFrom(bytes), tally)
+      """.query[(Int, BodyFingerprint, Int, Array[Byte], Int)].to[List].transact(transactor).map { rows =>
+      rows.map { case (bodyId, body, hash, bytes, tally) =>
+        DrawnVessel(bodyId, body, hash, VesselSpec.parseFrom(bytes), tally)
       }
     }
   }

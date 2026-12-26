@@ -56,7 +56,7 @@ namespace Kessleract {
             TakeIdentity(wreck, pod.protoVessel);
             ResourceLevels.Empty(wreck);
             Seats.Transfer(kerbal, pod.protoVessel, wreck);
-            KessleractVessel.LoadAbandoned(wreck, uniqueVessel.Hash);
+            KessleractVessel.LoadAbandoned(wreck, uniqueVessel.Hash, uniqueVessel.Body);
             SystemUtilities.ExpungeVessel(pod);
             Log.Info($"Replaced {wreck.vesselName} with abandoned vessel {uniqueVessel.Hash}");
             return true;

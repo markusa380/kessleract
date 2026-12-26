@@ -16,6 +16,7 @@ namespace Kessleract {
         public bool DownloadOrbitalEnabled { get; set; } = false;
         public bool DownloadLandedEnabled { get; set; } = false;
         public bool DownloadForRescueContractsEnabled { get; set; } = false;
+        public bool AllowLenientDownloadForAmbientOrbital { get; set; } = false;
         public bool AnyAmbientDownloadEnabled => DownloadOrbitalEnabled || DownloadLandedEnabled;
         public bool DiscoveryModeEnabled { get; set; } = true;
         public RadarPreviewSettings RadarPreview { get; } = new RadarPreviewSettings();
@@ -65,6 +66,9 @@ namespace Kessleract {
             if (node.HasValue("DownloadForRescueContractsEnabled")) {
                 DownloadForRescueContractsEnabled = bool.Parse(node.GetValue("DownloadForRescueContractsEnabled"));
             }
+            if (node.HasValue("AllowLenientDownloadForAmbientOrbital")) {
+                AllowLenientDownloadForAmbientOrbital = bool.Parse(node.GetValue("AllowLenientDownloadForAmbientOrbital"));
+            }
             if (node.HasValue("DiscoveryModeEnabled")) {
                 DiscoveryModeEnabled = bool.Parse(node.GetValue("DiscoveryModeEnabled"));
             }
@@ -100,6 +104,7 @@ namespace Kessleract {
             node.AddValue("DownloadEnabled", DownloadOrbitalEnabled);
             node.AddValue("DownloadLandedEnabled", DownloadLandedEnabled);
             node.AddValue("DownloadForRescueContractsEnabled", DownloadForRescueContractsEnabled);
+            node.AddValue("AllowLenientDownloadForAmbientOrbital", AllowLenientDownloadForAmbientOrbital);
             node.AddValue("DiscoveryModeEnabled", DiscoveryModeEnabled);
             RadarPreview.Save(node);
             node.AddValue("MaxAbandonedVehiclesPerBody", MaxOrbitingVesselsPerBody);

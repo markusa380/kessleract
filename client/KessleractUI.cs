@@ -320,6 +320,7 @@ namespace Kessleract {
             Group("General", () => {
                 config.UploadEnabled = ToggleRow("Enable uploading of active vessel", config.UploadEnabled);
                 config.DownloadOrbitalEnabled = ToggleRow("Enable downloading of orbital ambient vessels", config.DownloadOrbitalEnabled);
+                config.AllowLenientDownloadForAmbientOrbital = ToggleRow("Allow lenient download for orbital ambient vessels", config.AllowLenientDownloadForAmbientOrbital);
                 config.MaxOrbitingVesselsPerBody = IntRow("Max orbital ambient vessels per body", config.MaxOrbitingVesselsPerBody);
                 config.MinOrbitalVesselDistanceMeters = DoubleRow("Min orbital ambient vessel distance (m)", config.MinOrbitalVesselDistanceMeters);
                 config.DownloadLandedEnabled = ToggleRow("Enable downloading of landed ambient vessels", config.DownloadLandedEnabled);

@@ -7,12 +7,15 @@ using UnityEngine.Networking;
 namespace Kessleract {
 
     class Request {
+        private static readonly string Version = typeof(Request).Assembly.GetName().Version.ToString(3);
+        private static readonly JsonParser ResponseParser = new JsonParser(JsonParser.Settings.Default.WithIgnoreUnknownFields(true));
+
         public static IEnumerator UploadVesselCoroutine(
           Pb.UploadRequest requestBody,
           Action<Pb.UploadResponse> onSuccess,
           Action<string> onFailure
         ) {
-            return Post("/upload", requestBody, Pb.UploadResponse.Parser, onSuccess, onFailure);
+            return Post("/upload", requestBody, onSuccess, onFailure);
         }
 
         public static IEnumerator DownloadVesselCoroutine(
@@ -20,7 +23,7 @@ namespace Kessleract {
           Action<Pb.DownloadResponse> onSuccess,
           Action<string> onFailure
         ) {
-            return Post("/download", requestBody, Pb.DownloadResponse.Parser, onSuccess, onFailure);
+            return Post("/download", requestBody, onSuccess, onFailure);
         }
 
         public static IEnumerator GetVesselInfoCoroutine(
@@ -28,7 +31,7 @@ namespace Kessleract {
           Action<Pb.VesselInfoResponse> onSuccess,
           Action<string> onFailure
         ) {
-            return Post("/vesselinfo", requestBody, Pb.VesselInfoResponse.Parser, onSuccess, onFailure);
+            return Post("/vesselinfo", requestBody, onSuccess, onFailure);
         }
 
         public static IEnumerator VoteCoroutine(
@@ -36,22 +39,21 @@ namespace Kessleract {
           Action<Pb.VoteResponse> onSuccess,
           Action<string> onFailure
         ) {
-            return Post("/vote", requestBody, Pb.VoteResponse.Parser, onSuccess, onFailure);
+            return Post("/vote", requestBody, onSuccess, onFailure);
         }
 
         private static IEnumerator Post<TResponse>(
           string path,
           IMessage requestBody,
-          MessageParser<TResponse> responseParser,
           Action<TResponse> onSuccess,
           Action<string> onFailure
-        ) where TResponse : IMessage<TResponse> {
+        ) where TResponse : IMessage, new() {
             var request = CreateRequest(path, requestBody, out var failure);
             if (request != null) {
                 yield return request.SendWebRequest();
                 failure = FailureMessage(request);
             }
-            var response = failure == null ? ParseResponse(responseParser, request.downloadHandler.text, out failure) : default(TResponse);
+            var response = failure == null ? ParseResponse<TResponse>(request.downloadHandler.text, out failure) : default(TResponse);
             if (failure != null) {
                 Log.Info($"Request to {path} failed: {failure}");
                 onFailure.Invoke(failure);
@@ -60,10 +62,10 @@ namespace Kessleract {
             onSuccess.Invoke(response);
         }
 
-        private static TResponse ParseResponse<TResponse>(MessageParser<TResponse> parser, string json, out string failure) where TResponse : IMessage<TResponse> {
+        private static TResponse ParseResponse<TResponse>(string json, out string failure) where TResponse : IMessage, new() {
             failure = null;
             try {
-                return parser.ParseJson(json);
+                return ResponseParser.Parse<TResponse>(json);
             }
             catch (Exception e) {
                 failure = $"Invalid response: {e.Message}";
@@ -79,6 +81,7 @@ namespace Kessleract {
                     downloadHandler = new DownloadHandlerBuffer()
                 };
                 request.SetRequestHeader("Content-Type", "application/json");
+                request.SetRequestHeader("Kessleract-Version", Version);
                 return request;
             }
             catch (Exception e) {

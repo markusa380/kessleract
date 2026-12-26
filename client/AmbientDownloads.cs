@@ -54,18 +54,29 @@ namespace Kessleract {
             Log.Info($"Downloading {target}");
             yield return Request.DownloadVesselCoroutine(
                 DownloadRequests.For(target),
-                response => LastDownload = new DownloadStatus.Succeeded(
-                    response.Vessels.Count(vessel => LoadProtoVesselFromSpec(vessel, target.Body))
-                ),
+                response => LastDownload = new DownloadStatus.Succeeded(LoadVessels(response, target.Body)),
                 failure => LastDownload = new DownloadStatus.Failed(failure)
             );
         }
 
+        private static int LoadVessels(Pb.DownloadResponse response, CelestialBody body) {
+            return response.Vessels.Count(vessel => {
+                var isFromResizedBody = IsFromResizedBody(vessel, response);
+                return LoadProtoVesselFromSpec(vessel, body, isFromResizedBody);
+            });
+        }
+
+        private static bool IsFromResizedBody(Pb.UniqueVesselSpec vessel, Pb.DownloadResponse response) {
+            var isFromRequestedBody = response.HasBody && vessel.Body == response.Body;
+            return !isFromRequestedBody;
+        }
+
         private static bool LoadProtoVesselFromSpec(
                 Pb.UniqueVesselSpec uniqueVessel,
-                CelestialBody body
+                CelestialBody body,
+                bool isFromResizedBody
             ) {
-            var vesselSpec = uniqueVessel.Vessel;
+            var vesselSpec = isFromResizedBody ? OrbitFitting.Fit(uniqueVessel, body) : uniqueVessel.Vessel;
 
             if (!FromProtobuf.From(vesselSpec, body, KessleractVessel.VesselName(uniqueVessel.Hash), out var protoVessel)) {
                 return false;
@@ -80,7 +91,7 @@ namespace Kessleract {
                 : $"orbit: {OrbitSnapshotToString(protoVessel.orbitSnapShot)}";
             Log.Info($"Loading abandoned vessel {uniqueVessel.Hash} into the game on {body.name}, {location}");
             ResourceLevels.Deplete(protoVessel, uniqueVessel.Hash);
-            LoadIntoGame(protoVessel, uniqueVessel.Hash);
+            LoadIntoGame(protoVessel, uniqueVessel.Hash, uniqueVessel.Body);
             return true;
         }
 
@@ -113,7 +124,7 @@ namespace Kessleract {
             return closeVessel == null ? null : $"it is too close to another vessel ({closeVessel.vesselName})";
         }
 
-        private static void LoadIntoGame(ProtoVessel protoVessel, int hash) {
+        private static void LoadIntoGame(ProtoVessel protoVessel, int hash, int bodyId) {
             if (KessleractConfig.Instance.DiscoveryModeEnabled) {
                 protoVessel.discoveryInfo = ProtoVessel.CreateDiscoveryNode(
                     DiscoveryLevels.Presence | DiscoveryLevels.Name,
@@ -123,7 +134,7 @@ namespace Kessleract {
                 );
             }
 
-            KessleractVessel.LoadAbandoned(protoVessel, hash);
+            KessleractVessel.LoadAbandoned(protoVessel, hash, bodyId);
         }
 
         private static bool OrbitSafetyCheck(Pb.UniqueVesselSpec uniqueVessel, CelestialBody body, Vector3d relativePos) {

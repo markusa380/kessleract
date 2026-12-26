@@ -31,6 +31,15 @@ From within the `server` directory, run:
 - `sbt stopAdminer` to stop the database administration interface
 - `sbt Docker/publishLocal` to build the server's Docker image locally
 
+## Release
+
+Publishing a GitHub release releases the client: `.github/workflows/release.yml`
+builds it, attaches the zip to the release and uploads it to SpaceDock. The tag
+is the version, e.g. `0.0.12`, and the release notes are the changelog.
+
+The workflow logs in to SpaceDock with the repository secrets
+`SPACEDOCK_USERNAME` and `SPACEDOCK_PASSWORD`.
+
 ## Deployment
 
 Every push to `main` deploys the server to the homelab:

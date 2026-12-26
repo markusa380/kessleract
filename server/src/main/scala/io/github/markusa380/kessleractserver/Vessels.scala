@@ -20,11 +20,8 @@ val maxDownloadTake = 10
 
 case class Vessels(vesselRepo: VesselRepository, bodyRepo: BodyRepository):
 
-  def lookupBody(spec: Option[BodySpec], legacyIndex: Int): IO[Option[Int]] =
-    BodyRef.parse(spec, legacyIndex) match
-      case Left(_)                   => IO.pure(None)
-      case Right(BodyRef.Legacy(id)) => IO.pure(Some(id))
-      case Right(BodyRef.Spec(fp))   => bodyRepo.find(fp)
+  def parseBody(spec: Option[BodySpec]): EitherT[IO, ValidationError, BodyFingerprint] =
+    EitherT.fromEither(BodyFingerprint.parse(spec).left.map(ValidationError(_)))
 
   def vesselInfo(
       request: VesselInfoRequest
@@ -33,8 +30,8 @@ case class Vessels(vesselRepo: VesselRepository, bodyRepo: BodyRepository):
       request.vessel,
       ValidationError("Missing vessel spec")
     )
-    isValid = validateVesselSpec(vessel).isRight && BodyRef.parse(request.bodySpec, request.body).isRight
-    bodyId <- EitherT.liftF(lookupBody(request.bodySpec, request.body))
+    body   <- parseBody(request.bodySpec)
+    bodyId <- EitherT.liftF(bodyRepo.find(body))
     alreadyExists <- EitherT.liftF(
       bodyId.fold(IO.pure(false))(vesselRepo.alreadyExists(_, vessel))
     )
@@ -42,37 +39,44 @@ case class Vessels(vesselRepo: VesselRepository, bodyRepo: BodyRepository):
   } yield VesselInfoResponse(
     alreadyUploaded = alreadyExists,
     votes = tally,
-    canUpload = isValid
+    canUpload = validateVesselSpec(vessel).isRight
   )
 
-  def vote(request: VoteRequest, ip: String): IO[Unit] =
-    val vesselHash = request.vesselHash
-    val voteValue  = if request.upvote then 1 else -1
-    lookupBody(request.bodySpec, request.body).flatMap {
-      case Some(bodyId) => vesselRepo.upsertVote(ip, vesselHash, bodyId, voteValue)
-      case None         => IO.unit
-    }
+  def vote(request: VoteRequest, ip: String): EitherT[IO, ValidationError, VoteResponse] =
+    val voteValue = if request.upvote then 1 else -1
+    EitherT(
+      vesselRepo
+        .upsertVote(ip, request.vesselHash, request.body, voteValue)
+        .map(votedVessels => Either.cond(votedVessels > 0, VoteResponse(), ValidationError("Vessel not found")))
+    )
 
-  def downloadWithVotes(request: DownloadRequest): IO[DownloadResponse] =
-    lookupBody(request.bodySpec, request.body).flatMap {
-      case None => IO.pure(DownloadResponse())
-      case Some(bodyId) =>
-        for
-          vesselsWithVotes <- vesselRepo.getVesselsWithVotes(
-            bodyId,
-            request.excludedHashes,
-            request.take.max(0).min(maxDownloadTake),
-            if (request.allowableParts.isEmpty) None
-            else request.allowableParts.some,
-            landedOn = request.situation.landed.map(_.terrainDetail.getOrElse(TerrainDetail())),
-            requiredAnyParts = request.requiredAnyParts
-          )
-          uniqueVessels = vesselsWithVotes
-            .map { case (hash, vessel, tally) =>
-              UniqueVesselSpec(vessel.some, hash)
-            }
-        yield DownloadResponse(uniqueVessels)
-    }
+  def download(request: DownloadRequest): EitherT[IO, ValidationError, DownloadResponse] = for {
+    body <- parseBody(request.bodySpec)
+    vessels <- EitherT.liftF(
+      vesselRepo.draw(
+        body,
+        request.excludedHashes,
+        request.take.max(0).min(maxDownloadTake),
+        if (request.allowableParts.isEmpty) None
+        else request.allowableParts.some,
+        landedOn = request.situation.landed.map(_.terrainDetail.getOrElse(TerrainDetail())),
+        requiredAnyParts = request.requiredAnyParts,
+        lenient = request.situation.orbiting.exists(_.lenient)
+      )
+    )
+    // After drawing, so that the ID is known even if the first vessel of the body has just been uploaded
+    bodyId <- EitherT.liftF(bodyRepo.find(body))
+  } yield DownloadResponse(
+    vessels.map(drawn => UniqueVesselSpec(drawn.vessel.some, drawn.hash, drawn.bodyId, drawn.body.toSpec.some)),
+    bodyId
+  )
+
+  private def sendsVersion(request: Request[IO]): Boolean =
+    request.headers.get(ci"Kessleract-Version").isDefined
+
+  // Clients up to 0.0.11 send no version and fail on fields they do not know
+  private def withoutBodies(response: DownloadResponse): DownloadResponse =
+    DownloadResponse(response.vessels.map(vessel => UniqueVesselSpec(vessel.vessel, vessel.hash)))
 
   def upload(request: UploadRequest): EitherT[IO, ValidationError, UploadResponse] =
     for
@@ -80,17 +84,13 @@ case class Vessels(vesselRepo: VesselRepository, bodyRepo: BodyRepository):
         request.vessel,
         ValidationError("Missing vessel spec")
       )
-      bodyRef <- EitherT.fromEither(
-        BodyRef.parse(request.bodySpec, request.body).left.map(error => ValidationError(error))
-      )
+      body <- parseBody(request.bodySpec)
       _ <- EitherT.fromEither(
         validateVesselSpec(vessel).left.map(error => ValidationError(error))
       )
-      bodyId <- EitherT.liftF(bodyRef match
-        case BodyRef.Legacy(id) => IO.pure(id)
-        case BodyRef.Spec(fp)   => bodyRepo.findOrCreate(fp))
-      _     <- EitherT.liftF(vesselRepo.upsertVessel(bodyId, vessel))
-      tally <- EitherT.liftF(vesselRepo.getTally(bodyId, vessel))
+      bodyId <- EitherT.liftF(bodyRepo.findOrCreate(body))
+      _      <- EitherT.liftF(vesselRepo.upsertVessel(bodyId, vessel))
+      tally  <- EitherT.liftF(vesselRepo.getTally(bodyId, vessel))
     yield UploadResponse(tally = tally)
 
   val routes: HttpRoutes[IO] =
@@ -109,9 +109,12 @@ case class Vessels(vesselRepo: VesselRepository, bodyRepo: BodyRepository):
       case req @ POST -> Root / "download" =>
         logging(req)(
           for
-            req  <- req.as[DownloadRequest]
-            resp <- downloadWithVotes(req)
-            resp <- Ok(resp)
+            reqBody <- req.as[DownloadRequest]
+            res     <- download(reqBody).value
+            resp <- res.fold(
+              err => rejected(err),
+              resp => Ok(if sendsVersion(req) then resp else withoutBodies(resp))
+            )
           yield resp
         )
       case req @ POST -> Root / "upload" =>
@@ -130,8 +133,11 @@ case class Vessels(vesselRepo: VesselRepository, bodyRepo: BodyRepository):
           for {
             voteReq <- req.as[VoteRequest]
             ip = getIp(req).getOrElse("unknown")
-            _    <- vote(voteReq, ip)
-            resp <- Ok(VoteResponse())
+            res <- vote(voteReq, ip).value
+            resp <- res.fold(
+              err => rejected(err),
+              resp => Ok(resp)
+            )
           } yield resp
         )
     }

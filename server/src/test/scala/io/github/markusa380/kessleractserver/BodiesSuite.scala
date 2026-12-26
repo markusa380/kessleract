@@ -42,8 +42,7 @@ class BodiesSuite extends CatsEffectSuite {
     assert(validateBodySpec(valid.copy(sphereOfInfluence = Double.NaN)).isLeft)
   }
 
-  test("old clients' body indices are used as they are") {
-    assertEquals(BodyRef.parse(None, 1), Right(BodyRef.Legacy(1)))
-    assert(BodyRef.parse(None, 17).isLeft)
+  test("a missing body spec is rejected") {
+    assert(BodyFingerprint.parse(None).isLeft)
   }
 }
