@@ -14,6 +14,8 @@ namespace Kessleract {
         public static KessleractUI Instance { get; private set; }
 
         private const string InputLockId = "KessleractUI";
+        private const ControlTypes InputBehindWindows =
+            ControlTypes.KSC_ALL | ControlTypes.TRACKINGSTATION_ALL | ControlTypes.MAP_UI | ControlTypes.CAMERACONTROLS;
         private bool inputLocked = false;
 
         // false when entire UI is hidden by pressing F2
@@ -133,14 +135,14 @@ namespace Kessleract {
             }
         }
 
-        // Clicks on the windows also reach the buildings and vessels behind them
+        // Clicks and scrolling on the windows also reach the buildings, vessels and orbits behind them
         private void SetInputLock(bool locked) {
             if (locked == inputLocked) {
                 return;
             }
             inputLocked = locked;
             if (locked) {
-                InputLockManager.SetControlLock(ControlTypes.KSC_ALL | ControlTypes.TRACKINGSTATION_ALL, InputLockId);
+                InputLockManager.SetControlLock(InputBehindWindows, InputLockId);
             }
             else {
                 InputLockManager.RemoveControlLock(InputLockId);
