@@ -8,6 +8,7 @@ val maxVesselParts          = 200
 val minVesselParts          = 3
 val maxPartNameLength       = 50
 val maxAttachNodeNameLength = 50
+val maxLoggedNameLength     = 200
 val moduleVariantNameLength = 50
 val maxTerrainHeight        = 1000000.0
 val maxHeightAboveTerrain   = 100.0
@@ -57,9 +58,9 @@ def validatePart(
   _ <- part.position.fold(Left("Part position cannot be empty"))(validatePartPosition)
   _ <- part.rotation.fold(Left("Part rotation cannot be empty"))(validatePartRotation)
   _ <- part.attachments.foldLeft[Either[String, Unit]](Right(())) { (acc, attachment) =>
-    acc.flatMap(_ => validateAttachNode(attachment))
+    acc.flatMap(_ => validateAttachNode(part.name, attachment))
   }
-  _ <- part.surfaceAttachment.fold(Right(()))(validateAttachNode)
+  _ <- part.surfaceAttachment.fold(Right(()))(validateAttachNode(part.name, _))
   _ <- part.moduleVariantName.fold(Right(())) { variantName =>
     Either.cond(
       variantName.length <= moduleVariantNameLength,
@@ -70,9 +71,13 @@ def validatePart(
 
 } yield ()
 
-def validateAttachNode(name: String): Either[String, Unit] = for {
+def validateAttachNode(partName: String, name: String): Either[String, Unit] = for {
   _ <- Either.cond(name.nonEmpty, (), "Attachment node name cannot be empty")
-  _ <- Either.cond(name.length <= maxAttachNodeNameLength, (), s"Attachment node name exceeds maximum length of $maxAttachNodeNameLength characters")
+  _ <- Either.cond(
+    name.length <= maxAttachNodeNameLength,
+    (),
+    s"Attachment node name exceeds maximum length of $maxAttachNodeNameLength characters, found: ${name.length} on part $partName: ${name.take(maxLoggedNameLength)}"
+  )
   _ <- name match {
     case s"$id,$idx,$mesh" if idx.trim.toIntOption.isDefined => Right(())
     case s"$id,$idx" if idx.trim.toIntOption.isDefined       => Right(())

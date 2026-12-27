@@ -35,4 +35,17 @@ class ValidatorSuite extends FunSuite {
     assert(!isValid(landing.copy(terrainDetail = None)))
     assert(!isValid(landing.copy(terrainDetail = Some(TerrainDetail()))))
   }
+
+  test("the rejection of a long attachment node name identifies the part and the name") {
+    val name = "top, 0, " + "m" * 50
+    assertEquals(
+      validateAttachNode("fuelTank", name),
+      Left(s"Attachment node name exceeds maximum length of 50 characters, found: 58 on part fuelTank: $name")
+    )
+  }
+
+  test("the rejection of a long attachment node name contains only the start of a very long name") {
+    val name = "top, 0, " + "m" * 1000
+    assert(validateAttachNode("fuelTank", name).left.exists(_.endsWith(s": ${name.take(200)}")))
+  }
 }
