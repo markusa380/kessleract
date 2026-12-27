@@ -37,15 +37,19 @@ class ValidatorSuite extends FunSuite {
   }
 
   test("the rejection of a long attachment node name identifies the part and the name") {
-    val name = "top, 0, " + "m" * 50
+    val name = "top, 0, " + "m" * 100
     assertEquals(
       validateAttachNode("fuelTank", name),
-      Left(s"Attachment node name exceeds maximum length of 50 characters, found: 58 on part fuelTank: $name")
+      Left(s"Attachment node name exceeds maximum length of 100 characters, found: 108 on part fuelTank: $name")
     )
   }
 
   test("the rejection of a long attachment node name contains only the start of a very long name") {
     val name = "top, 0, " + "m" * 1000
     assert(validateAttachNode("fuelTank", name).left.exists(_.endsWith(s": ${name.take(200)}")))
+  }
+
+  test("attachment nodes with long mesh names are valid") {
+    assert(validateAttachNode("fuselage", "srfAttach, 199,aftFuselageCOLLIDER.001_Cube.028_None").isRight)
   }
 }
