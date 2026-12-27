@@ -1,10 +1,10 @@
 import com.typesafe.sbt.packager.docker.Cmd
 
-val Http4sVersion              = "0.23.30"
+val Http4sVersion              = "0.23.39"
 val MunitVersion               = "1.1.0"
-val LogbackVersion             = "1.5.16"
+val LogbackVersion             = "1.5.38"
 val MunitCatsEffectVersion     = "2.0.0"
-val CirceVersion               = "0.14.12"
+val CirceVersion               = "0.14.17"
 val ProtobufVersion            = "4.33.0"
 val FlywayVersion              = "11.15.0"
 val DoobieVersion              = "1.0.0-RC10"
@@ -12,6 +12,8 @@ val ScalaPbCirceVersion        = "0.16.0"
 val Log4CatsVersion            = "2.7.1"
 val TestContainersScalaVersion = "0.44.1"
 val ScalaTagsVersion           = "0.12.0"
+val JacksonVersion             = "2.21.10"
+val PostgresqlVersion          = "42.7.15"
 
 lazy val startDevDb =
   taskKey[Unit]("Starts a local development database using Docker")
@@ -74,6 +76,13 @@ lazy val root = (project in file("."))
       "org.typelevel"          %% "log4cats-slf4j"                  % Log4CatsVersion,
       "net.logstash.logback"    % "logstash-logback-encoder"        % "7.4",
       "com.lihaoyi"            %% "scalatags"                       % ScalaTagsVersion
+    ),
+    // Flyway and doobie pin versions with known vulnerabilities, and no compatible
+    // release of them brings in the fixed ones.
+    dependencyOverrides ++= Seq(
+      "com.fasterxml.jackson.core" % "jackson-core"     % JacksonVersion,
+      "com.fasterxml.jackson.core" % "jackson-databind" % JacksonVersion,
+      "org.postgresql"             % "postgresql"       % PostgresqlVersion
     ),
     assembly / assemblyMergeStrategy := {
       case "module-info.class" => MergeStrategy.discard
